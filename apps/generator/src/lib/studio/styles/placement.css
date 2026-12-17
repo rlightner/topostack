@@ -82,6 +82,9 @@
   cursor: grabbing;
   stroke-dasharray: none;
 }
+.placement-item--invalid .placement-handle {
+  stroke: #e5484d;
+}
 
 .placement-handle:focus-visible {
   stroke-width: 3px;
@@ -208,6 +211,13 @@
   outline-offset: 2px;
 }
 
+.placement-start[data-setting-search] {
+  text-transform: none;
+  font-size: 13px;
+  min-height: 36px;
+}
+.placement-start:disabled { opacity: .65; cursor: default; }
+
 /* A view that mounts because placement swapped the preview under it fades in. */
 @keyframes placement-view-in {
   from { opacity: 0; }
@@ -235,12 +245,13 @@
 
 @container terrain-preview (max-width: 560px) {
   .preview-stage {
-    --placement-toolbar-space: 112px;
+    --placement-toolbar-space: 80px;
   }
 
   .placement-toolbar {
-    gap: 8px;
-    width: calc(100% - 32px);
+    top: 8px;
+    gap: 6px;
+    width: calc(100% - 16px);
   }
 
   .placement-toolbar__icon {
@@ -261,12 +272,20 @@
   stroke: var(--loidolt-accent);
   stroke-width: 2px;
   vector-effect: non-scaling-stroke;
-  pointer-events: all;
-  cursor: nwse-resize;
-  touch-action: none;
+  pointer-events: none;
+  filter: drop-shadow(0 0 1px var(--preview-stage-background));
 }
 
-.placement-layer--inert .placement-grip {
+.placement-grip-hit {
+  fill: transparent;
+  pointer-events: all;
+  touch-action: none;
+  cursor: nwse-resize;
+}
+
+.placement-grip-hit--rotate { cursor: alias; }
+
+.placement-layer--inert .placement-grip-hit {
   pointer-events: none;
 }
 
@@ -293,17 +312,6 @@
   stroke-width: 1px;
   vector-effect: non-scaling-stroke;
   pointer-events: none;
-}
-
-.placement-grip--rotate {
-  cursor: alias;
-}
-
-/* A second toolbar row for graphics, which needs more room below it. Keyed
-   to the project rather than the toolbar, so the 3D camera reads the final
-   space as it starts easing, before the toolbar mounts. */
-.preview-stage[data-placement-graphics] {
-  --placement-toolbar-space: 136px;
 }
 
 .placement-toolbar--graphics {
@@ -364,14 +372,62 @@
 }
 
 .placement-operation button:focus-visible,
+.placement-text-settings-toggle:focus-visible,
 .placement-remove:focus-visible,
 .placement-add-graphic:focus-visible {
   outline: 2px solid var(--loidolt-accent);
   outline-offset: 2px;
 }
 
-@container terrain-preview (max-width: 560px) {
-  .preview-stage[data-placement-graphics] {
-    --placement-toolbar-space: 160px;
-  }
+.placement-layer > svg.placement-picking-text {
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.placement-picking-text,
+.placement-picking-text .placement-handle {
+  cursor: crosshair;
+}
+
+.placement-text-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(min-content, auto) auto; }
+.placement-text-fields > small, .placement-text-settings { grid-column: 1 / -1; }
+.placement-wording { width: 100%; min-width: 0; font: inherit; }
+.placement-text-settings-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding-inline: 6px;
+  border: 1px solid var(--loidolt-border);
+  background: var(--loidolt-surface);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+.placement-text-settings-toggle[aria-expanded="true"] svg { rotate: 180deg; }
+.placement-text-settings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 8px;
+  padding-top: 8px;
+}
+.placement-text-number, .placement-text-font { display: grid; gap: 4px; min-width: 0; }
+.placement-text-font { grid-column: 1 / -1; }
+.placement-text-font .font-picker__trigger { width: 100%; }
+.placement-problems {
+  color: var(--loidolt-text);
+  border-inline-start: 2px solid #e5484d;
+  flex-basis: 100%;
+  margin: 0;
+  padding-inline-start: 22px;
+  overflow-wrap: anywhere;
+  max-height: 5em;
+  overflow: auto;
+}
+
+@media (pointer: coarse) {
+  .placement-wording { min-height: 36px; font-size: 16px; }
+  .placement-text-settings-toggle { min-height: 36px; }
+  .placement-text-fields .placement-remove { width: 36px; height: 36px; }
 }

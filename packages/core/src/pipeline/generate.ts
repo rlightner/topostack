@@ -21,7 +21,7 @@ import { engraveLakeContours } from "./lake-contours.js";
 import { flatWaterAreas, waterOutputs } from "./water-outputs.js";
 import { insertedShorelines, markingEnabled, placeTransportationLabels, routeMarkings } from "./routing.js";
 import { addAlignmentGuides, addPieceLabels } from "./assembly-marks.js";
-import { cutPlacedGraphics, elevationLabelTexts, placeAnnotations, placeElevationLabels, placeGraphics, placeMarkers, placePlaque } from "./annotations.js";
+import { cutPlacedGraphics, elevationLabelTexts, placeAnnotations, placeElevationLabels, placeGraphics, placeMapText, placeMarkers, placePlaque } from "./annotations.js";
 import { placeAviationLabels } from "./aviation-labels.js";
 import { landFeatures } from "./lands.js";
 import { golfFeatures } from "./golf.js";
@@ -322,6 +322,7 @@ function* generationSteps(config: ProjectConfigV1, source: SourceBundleV1, optio
   }
   stage("elevation-labels");
   placePlaque(context, surfaceClips);
+  placeMapText(context, surfaceClips);
   placeGraphics(context, surfaceClips);
   placeMarkers(context, surfaceClips);
   takeInsertMarkings(layers, waterInserts);

@@ -130,7 +130,7 @@ interface GlyphPlacement { character: string; x: number }
 /** Pen positions in millimeters from the origin, kerned; shared by measurement and drawing. */
 function glyphLayout(label: string, style: TextStyleV1): { font: ReturnType<typeof loadedFont>; scale: number; placements: GlyphPlacement[]; dimensions: { width: number; height: number } } {
   const font = loadedFont(style.font);
-  const { capHeight, descender, kerning } = font.data;
+  const { capHeight, descender } = font.data;
   const scale = style.sizeMm / capHeight;
   const characters = [...label];
   const placements: GlyphPlacement[] = [];
@@ -138,7 +138,7 @@ function glyphLayout(label: string, style: TextStyleV1): { font: ReturnType<type
   characters.forEach((character, index) => {
     placements.push({ character, x: cursor });
     const next = characters[index + 1];
-    cursor += (font.glyph(character).advance + (next ? kerning[character + next] ?? 0 : 0)) * scale;
+    cursor += (font.glyph(character).advance + (next ? font.kern(character, next) : 0)) * scale;
   });
   return { font, scale, placements, dimensions: { width: Math.max(0, cursor), height: (capHeight - descender) * scale } };
 }

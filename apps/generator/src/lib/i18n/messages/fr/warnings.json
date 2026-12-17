@@ -20,6 +20,7 @@
   "airspaceTerraced": "{names, list, series}{more, plural, =0 {} other { et # autres}} {count, plural, one {a un plancher défini} other {ont un plancher défini}} au-dessus du sol, construit en paliers sur le terrain.",
   "airspaceTooComplex": "L’espace aérien plein nécessiterait {sheets, number, ::group-off} plaques d’acrylique, au-delà de la limite de {limit} plaques. Utilisez des tranches ou paliers, un acrylique plus épais ou un plafond maximal plus bas, puis régénérez.",
   "annotationOmitted": "{item, select, northArrow {La flèche du nord a été omise : elle ne tient} scaleBar {La barre d’échelle a été omise : elle ne tient} other {Le titre a été omis : il ne tient}} pas sur le matériau. Augmentez la taille de sortie ou réduisez celle de l’annotation.",
+  "mapTextOmitted": "« {label} » a été omis. Déplacez le texte vers le centre ou réduisez la hauteur des lettres.",
   "assemblyIdsOmitted": "Les numéros d’assemblage ont été omis sur {count, plural, one {# pièce} other {# pièces}} ({pieces, list, series}), car aucune position ne restait cachée sous la couche du dessus.",
   "aviationDataPartial": "La limite d’éléments aéronautiques a été atteinte : certains espaces aériens, aéroports, aides à la navigation ou obstacles peuvent manquer. Réduisez la zone de la carte ou désactivez certains détails aéronautiques.",
   "aviationDataUnavailable": "Les données aéronautiques FAA sont indisponibles. Ce projet ne peut pas être exporté tant que les données ne sont pas rétablies ou que les détails aéronautiques ne sont pas désactivés.",

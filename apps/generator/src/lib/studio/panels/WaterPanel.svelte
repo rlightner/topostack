@@ -65,7 +65,6 @@
               {#if studio.project.lakeDepthLabelSizeMm !== undefined}
                 <p class="depth-chart-row"><button type="button" onclick={() => void updateMapDetails({ lakeDepthLabelSizeMm: undefined })}>{t("water.useProjectTextSize")}</button></p>
               {/if}
-              <p class="subgroup-heading">{t("water.depthLabelFont")}</p>
               <FontPicker label={t("water.depthLabelFont")} value={studio.project.lakeDepthLabelFont} inherited={{ label: t("labels.sameAsLabels"), font: studio.project.textStyle.font }} onSelect={(lakeDepthLabelFont) => void updateMapDetails({ lakeDepthLabelFont })} />
             {/if}
             {#if !stack}

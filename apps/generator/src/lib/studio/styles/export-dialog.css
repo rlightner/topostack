@@ -186,3 +186,20 @@
 .sheet-layout-credit { margin: 0; color: var(--loidolt-text-muted); font-size: 11px; line-height: 1.5; }
 .sheet-layout-credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .sheet-layout-credit a:hover { color: var(--loidolt-accent); }
+
+.export-editable {
+  border: 1px solid var(--loidolt-border);
+  border-radius: var(--loidolt-radius, 8px);
+}
+
+.export-editable .export-row { width: 100%; }
+.export-editable-status { padding-inline: 12px; font-size: 13px; overflow-wrap: anywhere; }
+.export-editable-status p { margin: 0 0 10px; }
+.export-editable-status ul { margin: 0 0 12px; padding-inline-start: 20px; }
+.export-editable-status li + li { margin-top: 4px; }
+
+.export-font-attachment {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+}

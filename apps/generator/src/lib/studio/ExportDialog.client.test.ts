@@ -2,6 +2,11 @@ import { createRawSnippet, mount, tick, unmount } from "svelte";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_AIRSPACE_STACK, DEFAULT_PROJECT, type ProjectConfigV1 } from "@topostack/core";
 import ExportDialog from "$lib/studio/ExportDialog.svelte";
+import type { EditableSvgSource } from "$lib/studio/editable-svg";
+
+const editableFile = { filename: "crater-lake-engraving-editable.svg", blob: new Blob(["<svg><text>Label</text></svg>"]) };
+const checkEditableSvg = vi.hoisted(() => vi.fn());
+vi.mock("$lib/studio/editable-svg", () => ({ checkEditableSvg }));
 
 describe("ExportDialog", () => {
   let component: ReturnType<typeof mount> | undefined;
@@ -11,7 +16,36 @@ describe("ExportDialog", () => {
   });
   afterEach(async () => { if (component) await unmount(component); component = undefined; });
 
-  async function render(project: Partial<ProjectConfigV1> = {}, props: { blockedReason?: string; panelCount?: number; nested?: boolean; acrylicCount?: number; acrylicNested?: boolean; airspaceCount?: number; sharing?: boolean; previewImageStatus?: string; layoutSteps?: boolean } = {}) {
+  it("downloads the checked editable SVG independently of fabrication files", async () => {
+    checkEditableSvg.mockReturnValue({ file: editableFile, textCount: 1, issues: [] });
+    const { target, button, onDownload } = await render({ outputMode: "engraving" }, { checkText: true });
+    await vi.waitFor(() => expect(button("Download editable SVG")?.disabled).toBe(false));
+    expect(target.textContent).toContain("1 editable text object");
+    button("Download editable SVG")!.click();
+    button("Engraving SVG")!.click();
+    button("xTool Studio project")!.click();
+    expect(onDownload.mock.calls).toEqual([["editable", { editableSvg: editableFile }], ["master"], ["xtool"]]);
+  });
+
+  it("explains which labels became paths and blocks an SVG with zero editable text", async () => {
+    checkEditableSvg.mockReturnValue({ file: editableFile, textCount: 0, issues: [{ id: "label", label: "Walden Pond", advice: "Choose an outline font." }] });
+    const { target, button, onDownload } = await render({ outputMode: "engraving" }, { checkText: true });
+    await vi.waitFor(() => expect(target.textContent).toContain("Walden Pond"));
+    expect(button("Download editable SVG")?.disabled).toBe(true);
+    button("Download editable SVG")!.click();
+    expect(onDownload).not.toHaveBeenCalled();
+  });
+
+  it("withholds download actions while a placement draft awaits approval", async () => {
+    const apply = vi.fn(async () => undefined);
+    const { target, press, button } = await render({}, { placementDraft: { problems: [], apply } });
+    expect(button("Complete project")).toBeUndefined();
+    expect(target.textContent).toContain("Return to editing");
+    await press("Apply and export");
+    expect(apply).toHaveBeenCalledOnce();
+  });
+
+  async function render(project: Partial<ProjectConfigV1> = {}, props: { blockedReason?: string; panelCount?: number; nested?: boolean; acrylicCount?: number; acrylicNested?: boolean; airspaceCount?: number; sharing?: boolean; previewImageStatus?: string; layoutSteps?: boolean; checkText?: boolean; placementDraft?: { problems: string[]; apply: () => Promise<void> } } = {}) {
     const onDownload = vi.fn();
     const onSavePreview = vi.fn();
     const onCopyLink = vi.fn();
@@ -19,6 +53,8 @@ describe("ExportDialog", () => {
     component = mount(ExportDialog, { target, props: {
       open: true, project: { ...DEFAULT_PROJECT, ...project }, summary: "12 layers · 9 cut panels", panelCount: props.panelCount ?? 9, nested: props.nested, acrylicCount: props.acrylicCount, acrylicNested: props.acrylicNested, airspaceCount: props.airspaceCount,
       blockedReason: props.blockedReason, preparing: false, phase: "idle", title: "", detail: "",
+      editableSource: props.checkText ? { project: { ...DEFAULT_PROJECT, ...project } } as EditableSvgSource : undefined,
+      placementDraft: props.placementDraft,
       onDownload, onClose: () => undefined,
       onSavePreview: props.sharing ? onSavePreview : undefined,
       onCopyLink: props.sharing ? onCopyLink : undefined,

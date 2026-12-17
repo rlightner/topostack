@@ -1,14 +1,20 @@
-import type { ExportFile, ProjectConfigV1 } from "../types.js";
+import type { ExportFile, LocalFontId, ProjectConfigV1 } from "../types.js";
 
 export const MAX_PROJECT_FILE_BYTES = 24_000_000;
 // Keep ordinary settings readable, and large coordinate arrays compact.
 const PREFERRED_INDENTED_BYTES = 2_000_000;
+
+export interface ProjectFontAttachment {
+  id: LocalFontId;
+  data: string;
+}
 
 interface ProjectEnvelope {
   schemaVersion: number;
   project: ProjectConfigV1;
   result?: object;
   attribution?: unknown;
+  fonts?: readonly ProjectFontAttachment[];
 }
 
 /** The host supplies the chart records it read from its local library. */
@@ -30,9 +36,9 @@ function encodeProjectFile(envelope: ProjectEnvelope, charts: readonly { id: str
     : [compact], { type });
 }
 
-export function projectSettingsBlob(project: ProjectConfigV1, charts: readonly { id: string }[] = []): Blob {
-  const blob = encodeProjectFile({ schemaVersion: 1, project }, charts);
-  if (blob.size > MAX_PROJECT_FILE_BYTES) throw new Error("Project settings and depth charts exceed the 24 MB project file limit.");
+export function projectSettingsBlob(project: ProjectConfigV1, charts: readonly { id: string }[] = [], fonts: readonly ProjectFontAttachment[] = []): Blob {
+  const blob = encodeProjectFile({ schemaVersion: 1, project, ...(fonts.length ? { fonts } : {}) }, charts);
+  if (blob.size > MAX_PROJECT_FILE_BYTES) throw new Error("Project settings and attachments exceed the 24 MB project file limit.");
   return blob;
 }
 

@@ -29,8 +29,7 @@
     /** Isolated representative previews must not replace the project camera. */
     rememberCamera?: boolean;
     exploded: number;
-    /** `toolbarRows` is how many rows the placement toolbar has; the stage reserves more space above the drawing for two. */
-    placement?: { hiddenPrefixes: readonly string[]; marginMm: number; hideMarkings?: boolean; toolbarRows?: number };
+    placement?: { hiddenPrefixes: readonly string[]; marginMm: number; hideMarkings?: boolean; toolbarSpace?: number };
     onUnavailable?: () => void;
   } = $props();
   import AtommZoom from "$lib/atomm/AtommZoom.svelte";
@@ -662,9 +661,9 @@
   // A toolbar row appearing mid-session (the first uploaded graphic) changes the
   // reserved space without resizing anything, so it is read again here.
   const topMargin = $derived(placement?.marginMm);
-  const toolbarRows = $derived(placement?.toolbarRows);
+  const measuredToolbarSpace = $derived(placement?.toolbarSpace);
   $effect(() => {
-    void topMargin; void toolbarRows; void widthMm; void heightMm;
+    void topMargin; void measuredToolbarSpace; void widthMm; void heightMm;
     untrack(() => {
       if (placement && runtime) { toolbarSpace = readToolbarSpace(); applyViewOffset(viewOffset); }
       fitTopCamera(); runtime?.requestRender();

@@ -1,13 +1,60 @@
 import { describe, expect, it } from "vitest";
-import { buildFabricationPackage, createSyntheticSource, DEFAULT_PROJECT, generateGeometry, layerToSvg, parseProject, projectFingerprint, sourceRequirements, type ProjectConfigV1 } from "../index.js";
+import { buildFabricationPackage, createSyntheticSource, DEFAULT_PROJECT, generateGeometry, layerToSvg, parseProject, registerFontSource, type LocalFontId, projectFingerprint, sourceRequirements, type ProjectConfigV1 } from "../index.js";
 import { engravingToSvg } from "./engraving-svg.js";
-import { buildEngravingPackage } from "./packages.js";
+import { buildEngravingPackage, renderEditableSvg } from "./packages.js";
 import { masterToSvg } from "./svg.js";
 import { gridSource, realSource } from "../test-support/sources.js";
+import { OUTLINE_FIXTURE, registerFixtureFonts } from "../test-support/fonts.js";
 import { EXPORT_CREDIT } from "./svg-primitives.js";
 import { hasOperation, operationBody, rootGroups } from "../test-support/svg.js";
 
 describe("SVG export", () => {
+  it("keeps map text editable in the design SVG and uses its real baseline, rotation and font face", async () => {
+    const font: LocalFontId = `local:${"b".repeat(64)}:Test%20Face`;
+    registerFontSource({ ...OUTLINE_FIXTURE, id: font }, (character) => OUTLINE_FIXTURE.glyphs[character], () => 0,
+      { family: "Test & Face", weight: 700, italic: true });
+    const project = parseProject({
+      ...DEFAULT_PROJECT,
+      outputMode: "engraving",
+      showWater: false,
+      showEngravingContours: false,
+      placedText: [{ id: "caption", text: "OH", font, sizeMm: 7, rotationDeg: 30, placement: { anchor: "center", offset: { x: 0, y: 0 } } }],
+    });
+    const result = generateGeometry(project, gridSource(project, 16, () => 100));
+    const marking = result.layers[0]!.markings.find(({ id }) => id === "map-text-caption")!;
+    expect(marking.label).toBe("OH");
+    const editable = await buildEngravingPackage(result, project, { editableText: true }).master.blob.text();
+    expect(renderEditableSvg(result, project)).toEqual({ filename: "crater-lake-engraving-editable.svg", svg: editable });
+    expect(editable).toMatch(/<text id="map-text-caption"[^>]*rotate\(30 [^)]*\)"[^>]*font-family="&quot;Test &amp; Face&quot;" font-size="10" font-weight="700" font-style="italic"[^>]*>OH<\/text>/);
+    expect(engravingToSvg(result, project)).toMatch(/<path id="map-text-caption" d="M/);
+  });
+
+  it("keeps a layered title editable where whole, while machine panels and labels clipped by seams use paths", async () => {
+    registerFixtureFonts();
+    const project: ProjectConfigV1 = {
+      ...DEFAULT_PROJECT,
+      showWater: false,
+      showNorthArrow: false,
+      showScaleBar: false,
+      showElevationLabels: false,
+      plaque: { enabled: true, text: "HO", sizeMm: 7, font: "jost", placement: { anchor: "top-left", offset: { x: 0, y: 0 } } },
+      placedText: [{ id: "caption", text: "OHO", font: "jost", sizeMm: 10, rotationDeg: 0, placement: { anchor: "center", offset: { x: 0, y: 0 } } }],
+      workAreaWidthMm: 165,
+      seamOffsetMm: 0,
+    };
+    const result = generateGeometry(project, gridSource(project, 16, () => 100));
+    expect(result.splitPlan).toBeDefined();
+    const output = buildFabricationPackage(result, project, { editableText: true });
+    const svg = await output.master.blob.text();
+    expect(renderEditableSvg(result, project)).toEqual({ filename: "crater-lake-master-editable.svg", svg });
+    expect(svg).toMatch(/<text id="plaque-line-1[^"]*"[^>]*>HO<\/text>/);
+    expect(svg).toMatch(/<path id="map-text-caption/);
+    expect(svg).not.toMatch(/<text id="map-text-caption/);
+    for (const file of output.files.filter((file) => file !== output.master && file.filename.endsWith(".svg"))) {
+      expect(await file.blob.text()).not.toContain("<text");
+    }
+  });
+
   it("writes millimetre dash lengths and gaps into the same trail path in layered and flat files", () => {
     const project = { ...DEFAULT_PROJECT, lineStyle: { ...DEFAULT_PROJECT.lineStyle, trailMm: 0.1, trailPattern: "dashed" as const } };
     const ir = generateGeometry(project, realSource(project));

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import MissingProjectFonts from "$lib/studio/MissingProjectFonts.svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { basePath } from "$lib/site/paths";
   import { Download } from "@lucide/svelte";
   import { AppShell, Brand, Button, ContextBar, Sidebar, Topbar, Workspace, readRoleColor } from "@loidolt/theme-svelte";
@@ -21,7 +22,7 @@
   import { provideAutomaticNesting, provideEmbedded } from "$lib/studio/embed-context";
   import { connectAtomm } from "$lib/atomm/atomm-bridge";
   import type { WebMcpHost } from "$lib/studio/webmcp-tools";
-  import type { DownloadOption } from "$lib/studio/native-export";
+  import type { DownloadOption, DownloadSettings } from "$lib/studio/native-export";
   import { downloadProject as downloadWithNotice, ExportNotice } from "$lib/studio/export-notice";
   import { SheetNesting } from "$lib/studio/sheet-nesting.svelte";
   import { studioFeedbackContext } from "$lib/site/feedback";
@@ -41,6 +42,7 @@
   import type { WarmGeometryWorker } from "$lib/workers/geometry-worker-client";
   import { LazyComponent } from "$lib/studio/lazy-component";
   import { PlacementController } from "$lib/studio/placement/placement-controller.svelte";
+  import { placementTextProblems } from "$lib/studio/placement/placeables";
   import { createProjectPreviewSource } from "$lib/studio/project-preview";
   import { restoreStartupProject } from "$lib/studio/startup-restore";
   import { guideStepAtStartup, rememberGuideDone, rememberGuideStep, type GuideStep } from "$lib/studio/start-guide";
@@ -131,6 +133,7 @@
   let embeddedInPlatform = $state(false);
   provideEmbedded(() => embeddedInPlatform);
   let exportOpen = $state(false);
+  let confirmPlacementForExport = $state(false);
   let starterId = $state<StarterId>();
   // The setup guide's open step; undefined once finished, skipped, or never offered.
   let guideStep = $state<GuideStep>();
@@ -341,6 +344,12 @@
   const verticalExaggerationStale = $derived(project.outputMode === "stack" && sourceProject.verticalExaggeration !== project.verticalExaggeration);
   const terrainDataAction = $derived(embeddedInPlatform ? "load" : geometry.sourceKind === "real" ? "regenerate" : "generate");
   const exportBlockedBy = $derived(exportBlockText(exportBlockMessage(geometry, project, currentFingerprint)));
+  const unappliedPlacement = $derived(Boolean(placement.session && placement.phase === "editing" && (placement.session.pickingText || Object.keys(placement.session.draft).length)));
+  const editableSource = $derived({ geometry, project, sheetPlan: sheetNesting.exportPlan });
+  const placementDraft = $derived(confirmPlacementForExport ? {
+    problems: placement.session ? placementTextProblems(project, placement.session).map(({ message }) => message) : [],
+    apply: applyPlacementForExport,
+  } : undefined);
   const exportReady = $derived(!exportBlockedBy);
   const exportStatusLabel = $derived(exportPhase === "preparing" ? "Preparing files" : exportPhase === "ready" ? "Export ready" : exportPhase === "error" ? "Export failed" : exportReady ? "Ready to export" : "Generate before export");
   const exportStatusTone = $derived(exportPhase === "error" ? "error" : exportPhase === "preparing" ? "busy" : exportReady ? "ready" : "blocked");
@@ -465,11 +474,12 @@
     const localeTimeout = window.setTimeout(localeLoaded, embeddedInPlatform ? ATOMM_LOCALE_WAIT_MS : 0);
     if (embeddedInPlatform) void Promise.all([import("$lib/atomm/AtommWorkbench.svelte"), atommLocale]).then(([module]) => { if (!cancelled) AtommWorkbench = module.default; }).catch(() => { if (!cancelled) atommLayoutFailed = true; });
     const disconnectAtomm = connectAtomm(() => {
+      if (unappliedPlacement) throw new Error(t("labels.applyPlacementBeforeExport"));
       if (!embeddedInPlatform) return { geometry, project, sheetPlan: sheetNesting.exportPlan, acrylicSheetPlan: acrylicSheetNesting.exportPlan };
       if (exportBlockedBy || previewBusy) throw new Error(exportBlockedBy || t("app.exportWaitForPreview"));
       const snapshot = { geometry, project };
       return automaticNesting.prepare(snapshot.geometry, snapshot.project).then(layout => {
-        if (snapshot.geometry !== geometry || snapshot.project !== project) throw new Error(t("app.exportDesignChanged"));
+        if (snapshot.geometry !== geometry || snapshot.project !== project || unappliedPlacement) throw new Error(t("app.exportDesignChanged"));
         return { geometry: snapshot.geometry, ...layout };
       });
     }, () => {
@@ -828,7 +838,7 @@
       applyPatch: applyAgentPatch,
       generate: () => generate(),
       undo,
-      openExport: () => { exportOpen = true; },
+      openExport: requestExport,
       editBlockedBy: () => placement.session ? "The studio is placing an item. Finish or cancel it there first." : undefined,
     };
   }
@@ -919,9 +929,44 @@
     return window.atomm.ui.toast(options).catch(() => undefined);
   }
 
-  function downloadProject(option: DownloadOption): Promise<void> {
+  function restoreFontPreview(): void {
+    if (generationState !== "loading") void refreshPreview("fabrication", 0);
+  }
+
+  function requestExport(): void {
+    confirmPlacementForExport = unappliedPlacement;
+    exportOpen = true;
+  }
+
+  async function applyPlacementForExport(): Promise<void> {
+    await placement.commit(false);
+    confirmPlacementForExport = false;
+  }
+
+  function closeExport(): void {
+    exportOpen = false;
+    if (confirmPlacementForExport && unappliedPlacement) {
+      void tick().then(() => {
+        const stage = document.querySelector(".placement-layer");
+        const control = stage?.querySelector<HTMLElement>("[data-place-text-center], .placement-wording")
+          ?? stage?.querySelector<SVGElement>("[data-placeable][aria-pressed=true]");
+        control?.focus({ preventScroll: true });
+      });
+    }
+    confirmPlacementForExport = false;
+  }
+
+  function downloadProject(option: DownloadOption, settings?: DownloadSettings): Promise<void> {
+    if (unappliedPlacement) {
+      requestExport();
+      return Promise.resolve();
+    }
+    if (option !== "project" && (exportBlockedBy || previewBusy)) {
+      exportNotice.apply({ phase: "error", intent: "download", message: exportBlockedBy || t("app.exportWaitForPreview") });
+      return Promise.resolve();
+    }
     const fingerprint = projectFingerprint(project);
-    return downloadWithNotice({ option, geometry, project, sheetPlan: sheetNesting.exportPlan, acrylicSheetPlan: acrylicSheetNesting.exportPlan, notice: exportNotice, track: (event) => {
+    return downloadWithNotice({ option, settings, geometry, project, sheetPlan: sheetNesting.exportPlan, acrylicSheetPlan: acrylicSheetNesting.exportPlan, notice: exportNotice, track: (event) => {
       if (event === "export_prepared") exportedFingerprint = fingerprint;
       trackUsage(event, project.outputMode, "browser");
     } });
@@ -1079,7 +1124,7 @@
     saveChartToLibrary: (record) => customData.saveChartToLibrary(record),
     useChartForLake: (key, reference) => customData.useChartForLake(key, reference),
     clearDepthChart: (key) => customData.clearDepthChart(key),
-    importMarkerIcon: (file, markerId) => customData.importMarkerIcon(file, markerId), importGraphic: (file) => customData.importGraphic(file), choosePlace, startPlacement: (id) => placement.start(id), placeGraphic: (id) => placement.placeGraphic(id), placeGraphics: () => placement.placeGraphics(), commitPlacement: () => placement.commit(), cancelPlacement: () => placement.cancel(), undo, redo, importProject, copyShareLink, shareDesign, importCustomData, generate, cancelGeneration, togglePanel: (id) => panels.toggle(id), panelSummary, openExport: () => { exportOpen = true; }, openStartGuide: () => openGuide(), navigateChoice, dismissPreviewWarning, previewMarkingPath, trailPatternDash, getFeedbackContext,
+    importMarkerIcon: (file, markerId) => customData.importMarkerIcon(file, markerId), importGraphic: (file) => customData.importGraphic(file), choosePlace, startPlacement: (id) => placement.start(id), placeGraphic: (id) => placement.placeGraphic(id), placeGraphics: () => placement.placeGraphics(), addText: (trigger) => placement.addText(trigger), commitPlacement: () => void placement.commit(), cancelPlacement: () => placement.cancel(), undo, redo, importProject, copyShareLink, shareDesign, importCustomData, generate, cancelGeneration, togglePanel: (id) => panels.toggle(id), panelSummary, openExport: requestExport, openStartGuide: () => openGuide(), navigateChoice, dismissPreviewWarning, previewMarkingPath, trailPatternDash, getFeedbackContext,
   });
 </script>
 
@@ -1098,9 +1143,9 @@
 {/snippet}
 
 {#if embeddedInPlatform}
-  {#if AtommWorkbench}<AtommWorkbench ready={atommReady} blockedReason={previewBusy ? undefined : activeSource.sourceKind !== "real" || terrainDataStale ? t("app.exportAwaitsTerrain") : exportBlockedBy} preparing={exportPhase === "preparing"} {exportPhase} {exportTitle} {exportDetail}>
+  {#if AtommWorkbench}<AtommWorkbench ready={atommReady} blockedReason={unappliedPlacement ? t("labels.applyPlacementBeforeExport") : previewBusy ? undefined : activeSource.sourceKind !== "real" || terrainDataStale ? t("app.exportAwaitsTerrain") : exportBlockedBy} preparing={exportPhase === "preparing"} {exportPhase} {exportTitle} {exportDetail}>
     {#snippet leadHeader()}<ProjectControls />{/snippet}
-    {#snippet lead()}<OutputSwitch />{#if mode === "custom"}{@render customDataTools()}{:else}<SetupSection /><CustomDataSection />{/if}{/snippet}
+    {#snippet lead()}<OutputSwitch /><MissingProjectFonts {project} onRestore={restoreFontPreview} />{#if mode === "custom"}{@render customDataTools()}{:else}<SetupSection /><CustomDataSection />{/if}{/snippet}
     {#snippet generate()}{#if mode !== "custom"}<GenerationDock />{/if}{/snippet}
     {#snippet parameterHeader()}
       <UnitSwitch />
@@ -1120,7 +1165,7 @@
           <ProjectControls />
         {/snippet}
         {#snippet actions()}
-          <Button class="export-trigger" aria-label="Export" aria-describedby="export-status" title={exportStatusLabel} aria-haspopup="dialog" onclick={(event: MouseEvent) => { if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus(); exportOpen = true; }}><Download size={18} aria-hidden="true" /><span class="export-trigger-label">Export</span><span class="export-status-dot" data-status={exportStatusTone} aria-hidden="true"></span></Button>
+          <Button class="export-trigger" aria-label="Export" aria-describedby="export-status" title={exportStatusLabel} aria-haspopup="dialog" onclick={(event: MouseEvent) => { if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus(); requestExport(); }}><Download size={18} aria-hidden="true" /><span class="export-trigger-label">Export</span><span class="export-status-dot" data-status={exportStatusTone} aria-hidden="true"></span></Button>
           <span id="export-status" class="context-export-status ldt-visually-hidden">{exportStatusLabel}</span>
           <StudioMenu />
         {/snippet}
@@ -1136,6 +1181,7 @@
   <Workspace class="workspace">
     {#snippet sidebar()}
     <Sidebar class="config-panel">
+      <MissingProjectFonts {project} onRestore={restoreFontPreview} />
       {#if mode === "custom"}
         <!-- The custom data view is its own job. The project's size, terrain
              and linework controls have nothing to say about tracing a chart,
@@ -1145,7 +1191,7 @@
       {:else}
         <h1 class="ldt-visually-hidden">{project.outputMode === "engraving" ? "Draw the landscape." : "Build the landscape."}</h1>
         {#if guideStep && StartGuide}<StartGuide step={guideStep} onStep={(step) => { guideStep = step; rememberGuideStep(localStorage, step); }} onClose={closeGuide} />{:else}
-        {#if starterId && project.id === `topostack-starter-${starterId}`}<StarterSteps id={starterId} ready={exportReady} busy={previewBusy} exported={exportedFingerprint === projectFingerprint(project)} onGenerate={() => void generate()} onExport={() => exportOpen = true} onDismiss={() => starterId = undefined} />{/if}
+        {#if starterId && project.id === `topostack-starter-${starterId}`}<StarterSteps id={starterId} ready={exportReady} busy={previewBusy} exported={exportedFingerprint === projectFingerprint(project)} onGenerate={() => void generate()} onExport={requestExport} onDismiss={() => starterId = undefined} />{/if}
         <SettingsRail />
         {/if}
       {/if}
@@ -1155,7 +1201,7 @@
 
     <PreviewPanel />
   </Workspace>
-  <ExportDialog open={exportOpen} {project} summary={outputSummary.join(" · ")} panelCount={fabricationPanelCount} nested={Boolean(sheetNesting.exportPlan)} acrylicCount={acrylicPanelTotal} acrylicNested={Boolean(acrylicSheetNesting.exportPlan)} airspaceCount={airspacePanelTotal} blockedReason={exportBlockedBy} preparing={exportPhase === "preparing"} phase={exportPhase} title={exportTitle} detail={exportDetail} onDownload={(option) => void downloadProject(option)} onClose={() => exportOpen = false} onSavePreview={() => void savePreviewImage()} onCopyLink={() => void copyShareLink()} onShare={() => void shareDesign()} {previewImageBusy} {previewImageStatus}>
+  <ExportDialog open={exportOpen} {project} summary={outputSummary.join(" · ")} panelCount={fabricationPanelCount} nested={Boolean(sheetNesting.exportPlan)} acrylicCount={acrylicPanelTotal} acrylicNested={Boolean(acrylicSheetNesting.exportPlan)} airspaceCount={airspacePanelTotal} blockedReason={exportBlockedBy || (previewBusy ? t("app.exportWaitForPreview") : undefined)} {editableSource} {placementDraft} preparing={exportPhase === "preparing"} phase={exportPhase} title={exportTitle} detail={exportDetail} onDownload={(option, settings) => void downloadProject(option, settings)} onClose={closeExport} onSavePreview={() => void savePreviewImage()} onCopyLink={() => void copyShareLink()} onShare={() => void shareDesign()} {previewImageBusy} {previewImageStatus}>
     {#snippet panelsStep()}<NestsAndSeams disabled={exportPhase === "preparing"} />{/snippet}
     {#snippet sheetsStep()}<SheetLayoutSection disabled={Boolean(exportBlockedBy)} />{#if geometry.waterInserts?.length}<SheetLayoutSection material="acrylic" disabled={Boolean(exportBlockedBy)} />{/if}{/snippet}
   </ExportDialog>

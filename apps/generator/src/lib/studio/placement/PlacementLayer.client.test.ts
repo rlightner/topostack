@@ -33,9 +33,9 @@ afterEach(async () => {
 });
 
 /** Mounts a controlled layer: `onChange` feeds the next session back in, as the studio does. */
-function render(options: { geometry?: GeometryIRV1; project?: ProjectConfigV1; selected?: PlaceableId; interactive?: boolean } = {}) {
+function render(options: { geometry?: GeometryIRV1; project?: ProjectConfigV1; selected?: PlaceableId; interactive?: boolean; pickingText?: boolean } = {}) {
   const base = options.project ?? project;
-  const state = new SvelteMap<string, PlacementSession>([["session", { selected: options.selected ?? "north", draft: {} }]]);
+  const state = new SvelteMap<string, PlacementSession>([["session", { selected: options.selected ?? "north", draft: {}, pickingText: options.pickingText }]]);
   const onChange = vi.fn((session: PlacementSession) => { state.set("session", session); });
   const onDone = vi.fn();
   const onCancel = vi.fn();
@@ -89,6 +89,35 @@ const toClient = ({ x, y }: Point2D) => ({ x: (x - viewBox.x) * SCALE, y: (y - v
 const centerOf = (id: PlaceableId, draft: ProjectConfigV1) => placeableFor(id).center(draft, context);
 
 describe("PlacementLayer", () => {
+  it("starts keyboard placement at the center action and cancels from the wording field", async () => {
+    const { onCancel } = render({ pickingText: true });
+    await tick();
+    const center = button("Place at center");
+    expect(document.activeElement).toBe(center);
+    center.click();
+    await tick();
+    const wording = target.querySelector<HTMLInputElement>(".placement-wording")!;
+    expect(document.activeElement).toBe(wording);
+    key(wording, "Escape", { isComposing: true });
+    expect(onCancel).not.toHaveBeenCalled();
+    key(wording, "Escape");
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  it("names a draft that will be omitted and blocks applying it", async () => {
+    const { onDone, session } = render({ pickingText: true });
+    button("Place at center").click();
+    await tick();
+    const wording = target.querySelector<HTMLInputElement>(".placement-wording")!;
+    wording.value = "W".repeat(68);
+    wording.dispatchEvent(new Event("input", { bubbles: true }));
+    for (let step = 0; step < 12; step += 1) key(handle(session().selected), "+", { shiftKey: true });
+    expect(target.querySelector(".placement-problems")?.textContent).toContain(`“${wording.value}” does not fit.`);
+    expect(button("Done").disabled).toBe(true);
+    key(handle(session().selected), "Enter");
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
   it("draws a handle per placeable over the shared camera and focuses the selected one", async () => {
     const { svg } = render();
     expect(svg.getAttribute("viewBox")).toBe(`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`);

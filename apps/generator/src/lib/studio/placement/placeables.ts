@@ -1,3 +1,4 @@
+import { MAX_PLACED_TEXT, PLACED_TEXT_PREFIX, isFontLoaded, placedTextCenter, placedTextFits, placedTextFootprint, placedTextMarking, placedTextPlacementAt, type PlacedTextV1 } from "@topostack/core";
 import { activePlaque, GRAPHIC_MIN_SIZE_MM, groundWidthMFor, placedGraphicCenter, placedGraphicFootprint, placedGraphicMarkingPrefix, placedGraphicMarkings, placedGraphicPlacementAt, placedGraphicSource, type GraphicOperation, type PlacedGraphicV1, NORTH_ARROW_MIN_SIZE_MM, PLAQUE_MAX_SIZE_MM, PLAQUE_MIN_SIZE_MM, northArrowCenter, northArrowFootprint, northArrowMarkings, northArrowPlacementAt, plaqueBox, plaqueMarkings, plaquePlacementAt, scaleBarCenter, scaleBarFootprint, scaleBarMarkings, scaleBarPlacementAt, type PlaqueV1, MAX_PLACED_GRAPHICS, type GeometryIRV1, type OperationPath, type Point2D, type ProjectConfigV1 } from "@topostack/core";
 import { t } from "$lib/i18n/i18n.svelte";
 import { graphicMaximumMm, newPlacedGraphic, northArrowMaximumMm, plaqueSettings } from "$lib/studio/project-edits";
@@ -11,7 +12,11 @@ import { graphicMaximumMm, newPlacedGraphic, northArrowMaximumMm, plaqueSettings
  */
 export type FixedPlaceableId = "north" | "plaque" | "scale";
 /** The fixed annotations, and each placed graphic by its own id. */
-export type PlaceableId = FixedPlaceableId | `graphic:${string}`;
+export type PlaceableId = FixedPlaceableId | `graphic:${string}` | `text:${string}`;
+
+export const textPlaceableId = (placedId: string): PlaceableId => `text:${placedId}`;
+export const selectedText = (project: ProjectConfigV1, id: PlaceableId) =>
+  id.startsWith("text:") ? project.placedText?.find((item) => textPlaceableId(item.id) === id) : undefined;
 
 export const graphicPlaceableId = (placedId: string): PlaceableId => `graphic:${placedId}`;
 const placedIdOf = (id: PlaceableId): string | undefined => (id.startsWith("graphic:") ? id.slice("graphic:".length) : undefined);
@@ -191,6 +196,47 @@ function graphicPlaceable(placedId: string): Placeable {
   };
 }
 
+function textPlaceable(textId: string): Placeable {
+  const id = textPlaceableId(textId);
+  const find = (project: ProjectConfigV1) => selectedText(project, id);
+  const change = (project: ProjectConfigV1, patch: Partial<PlacedTextV1>) => {
+    const item = find(project);
+    if (!item) return {};
+    const next = { ...item, ...patch };
+    next.placement = placedTextPlacementAt(project, next, placedTextCenter(project, item));
+    return { placedText: project.placedText!.map((current) => current.id === textId ? next : current) };
+  };
+  return {
+    id,
+    get label() { return t("labels.mapText"); },
+    name: (project) => find(project)?.text.trim() || t("labels.mapText"),
+    available: (project) => Boolean(find(project)),
+    center: (project) => placedTextCenter(project, find(project)!),
+    outline: (project) => placedTextFootprint(project, find(project)!),
+    markings: (project) => {
+      const item = find(project);
+      return item?.text.trim() ? [placedTextMarking(project, item)] : [];
+    },
+    moveTo: (project, center) => ({
+      placedText: project.placedText?.map((item) => item.id === textId
+        ? { ...item, placement: placedTextPlacementAt(project, item, center) } : item),
+    }),
+    bakedMarkingPrefixes: [PLACED_TEXT_PREFIX + textId],
+    resize: {
+      get label() { return t("app.placeLetterHeight"); },
+      value: (project) => find(project)?.sizeMm ?? 4,
+      range: () => ({ min: 2, max: 30 }),
+      step: 0.5,
+      set: (project, sizeMm) => change(project, { sizeMm }),
+    },
+    rotate: {
+      value: (project) => find(project)?.rotationDeg ?? 0,
+      set: (project, degrees) => change(project, { rotationDeg: normalizedDegrees(degrees) }),
+    },
+    remove: (project) => ({ placedText: (project.placedText ?? []).filter((item) => item.id !== textId) }),
+  };
+}
+
 /** An angle in [0, 360), to a tenth of a degree. */
 function normalizedDegrees(degrees: number): number {
   const rounded = Math.round(degrees * 10) / 10;
@@ -199,19 +245,21 @@ function normalizedDegrees(degrees: number): number {
 
 /** The placeable an id names: a fixed annotation, or a placed graphic. */
 export function placeableFor(id: PlaceableId): Placeable {
+  if (id.startsWith("text:")) return textPlaceable(id.slice(5));
   const placedId = placedIdOf(id);
   return placedId === undefined ? PLACEABLES[id as FixedPlaceableId] : graphicPlaceable(placedId);
 }
 
 /** Only fields owned by placement, so unrelated live edits cannot be overwritten. */
-export type PlacementPatch = Partial<Pick<ProjectConfigV1, "northArrowPlacement" | "northArrowSizeMm" | "scaleBarPlacement" | "placedGraphics">> & {
+export type PlacementPatch = Partial<Pick<ProjectConfigV1, "northArrowPlacement" | "northArrowSizeMm" | "scaleBarPlacement" | "placedGraphics" | "placedText">> & {
   plaque?: Partial<Pick<PlaqueV1, "placement" | "sizeMm">>;
 };
 
 export function placementPatch(project: ProjectConfigV1, draft: PlacementPatch): Partial<ProjectConfigV1> {
-  const { plaque, placedGraphics, ...rest } = draft;
+  const { plaque, placedGraphics, placedText, ...rest } = draft;
   return {
     ...rest,
+    ...(placedText ? { placedText: placedText.length ? placedText : undefined } : {}),
     ...(plaque ? { plaque: plaqueSettings(project, plaque) } : {}),
     // Artwork removed from the library while placing takes its drafts with it; an empty list leaves no field.
     ...(placedGraphics ? { placedGraphics: liveGraphics(project, placedGraphics) } : {}),
@@ -231,17 +279,34 @@ export interface PlacementSession {
   selected: PlaceableId;
   /** Uncommitted position changes, as a project patch. */
   draft: PlacementPatch;
+  pickingText?: boolean;
 }
 
 export function draftProject(project: ProjectConfigV1, session: PlacementSession): ProjectConfigV1 {
   return { ...project, ...placementPatch(project, session.draft) };
 }
 
+export function placementTextProblems(project: ProjectConfigV1, session: PlacementSession): { id: PlaceableId; message: string }[] {
+  if (!session.draft.placedText?.length) return [];
+  const draft = draftProject(project, session);
+  return session.draft.placedText.flatMap((item) => {
+    const committed = project.placedText?.find(({ id }) => id === item.id);
+    if (committed && JSON.stringify(committed) === JSON.stringify(item)) return [];
+    const label = item.text.trim();
+    const font = item.font ?? draft.textStyle.font;
+    const message = !label ? t("labels.mapTextRequired")
+      : !isFontLoaded(font) ? t("preview.loadingEngravingFont")
+        : !placedTextFits(draft, item) ? t("labels.mapTextDoesNotFit", { label }) : undefined;
+    return message ? [{ id: textPlaceableId(item.id), message }] : [];
+  });
+}
+
 /** Placeables shown in a session, in tab order: the fixed annotations, then graphics in project order. */
 export function availablePlaceables(project: ProjectConfigV1): Placeable[] {
   const fixed: Placeable[] = PLACEABLE_ORDER.map((id) => PLACEABLES[id]);
   const graphics = (project.placedGraphics ?? []).map((placed) => graphicPlaceable(placed.id));
-  return [...fixed, ...graphics].filter((placeable) => placeable.available(project));
+  const labels = (project.placedText ?? []).map((item) => textPlaceable(item.id));
+  return [...fixed, ...graphics, ...labels].filter((placeable) => placeable.available(project));
 }
 
 /** Whether a session has anything to do: an item to move, or a graphic that could be added. */
@@ -277,6 +342,29 @@ export function addGraphicToSession(project: ProjectConfigV1, session: Placement
   return { selected: graphicPlaceableId(placedId), draft: mergeDraft(session?.draft ?? {}, { placedGraphics }) };
 }
 
+export function addTextToSession(project: ProjectConfigV1, session: PlacementSession, point: Point2D): PlacementSession {
+  const draft = draftProject(project, session);
+  if ((draft.placedText?.length ?? 0) >= MAX_PLACED_TEXT) return session;
+  const item: PlacedTextV1 = {
+    id: crypto.randomUUID(),
+    text: t("labels.mapTextPlaceholder"),
+    sizeMm: draft.textStyle.sizeMm,
+    rotationDeg: 0,
+    placement: { anchor: "center", offset: { x: 0, y: 0 } },
+  };
+  item.placement = placedTextPlacementAt(draft, item, point);
+  return { selected: textPlaceableId(item.id), draft: { ...session.draft, placedText: [...draft.placedText ?? [], item] } };
+}
+
+export function editSessionText(project: ProjectConfigV1, session: PlacementSession, patch: Partial<Pick<PlacedTextV1, "text" | "font">>): PlacementSession {
+  const draft = draftProject(project, session);
+  const item = selectedText(draft, session.selected);
+  if (!item) return session;
+  const next = { ...item, ...patch };
+  next.placement = placedTextPlacementAt(draft, next, placedTextCenter(draft, item));
+  return { ...session, draft: { ...session.draft, placedText: draft.placedText!.map((text) => text.id === item.id ? next : text) } };
+}
+
 /** The session with `id` taken off the piece, selecting the next item if there is one. */
 export function removePlaceable(project: ProjectConfigV1, session: PlacementSession, id: PlaceableId): PlacementSession {
   const remove = placeableFor(id).remove;
@@ -309,7 +397,7 @@ export function resizePlaceable(project: ProjectConfigV1, session: PlacementSess
 export function hiddenMarkingPrefixes(project: ProjectConfigV1): string[] {
   const fixed = PLACEABLE_ORDER.map((id) => PLACEABLES[id]).filter((placeable) => placeable.available(project));
   // Every graphic is drafted while placing, including ones the session adds or removes.
-  return [...fixed.flatMap((placeable) => placeable.bakedMarkingPrefixes), ...(project.placedGraphics?.length ? [GRAPHIC_MARKING_PREFIX] : [])];
+  return [...fixed.flatMap((placeable) => placeable.bakedMarkingPrefixes), ...(project.placedGraphics?.length ? [GRAPHIC_MARKING_PREFIX] : []), ...(project.placedText?.length ? [PLACED_TEXT_PREFIX] : [])];
 }
 
 const GRAPHIC_MARKING_PREFIX = "graphic-";

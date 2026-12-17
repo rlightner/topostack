@@ -16,7 +16,7 @@ Outline letters are areas, which follows the rule for marker artwork: they are n
 
 ## Glyph data
 
-`scripts/build/build-font-glyphs.mjs` reads each source in `assets/fonts/<id>/`: TrueType through `opentype.js`, which is a dev dependency only, or SVG fonts for the single-line faces. It keeps the character subset, rounds coordinates to font units, keeps kerning between letters, digits and basic punctuation, and writes:
+`scripts/build/build-font-glyphs.mjs` reads each source in `assets/fonts/<id>/`: TrueType through `opentype.js` or SVG fonts for the single-line faces. It keeps the character subset, rounds coordinates to font units, keeps kerning between letters, digits and basic punctuation, and writes:
 
 - `apps/generator/src/lib/domain/font-glyphs/<id>.json`: `FontGlyphsV1` (see `annotate/font-data.ts`). Each glyph is an advance and a path of absolute integer `M/L/Q/C/Z` commands, y up from the baseline.
 - `apps/generator/src/lib/studio/font-samples.ts`: an "Aa 123" path per font, so the picker shows every font without loading any.
@@ -28,6 +28,16 @@ Core flattens curves to about 1/700 em (under 0.01 mm on a 6 mm title), so every
 ## Loading and the registry
 
 Core has no fetch. A host calls `registerFont(decodeFontGlyphs(json))` in each realm that draws text. The studio's `ensureFonts(projectFonts(config))` runs in `PreviewPipeline.generate`, for the page's previews and exports, and in the geometry worker, which has its own registry. Drawing an unregistered typeface throws `FontNotLoadedError` and never substitutes another font. A failed fetch surfaces as a generation error that names the font, and the next edit retries it.
+
+## Local fonts and editable SVGs
+
+Choose **Add font** next to a font picker. **Fonts from this computer** lets you browse installed faces by family, search by name or style, and confirm with **Use font**. The browser asks for permission to list its fonts when you choose that option. **Import font…** accepts a static TrueType or OpenType file up to 5 MB. In browsers without installed-font access, **Add font** opens the file chooser. Fonts stay in the browser's local library and can be reused across projects. **Add text** in **Labels and marks** lets you place and format individual labels on the map.
+
+A project remembers the exact font file by its content hash. **Project settings** can include copies of the selected fonts when you opt in. A share link carries the selection and prompts the recipient to import any missing face.
+
+Use **Download editable SVG** in the Export dialog for Affinity or Inkscape. TopoStack checks the actual file, shows how many text objects remain editable, and lists any title or map labels that become paths or are left out. The download is available when the SVG contains at least one editable text object. Install the fonts used by the project in your vector editor.
+
+The **Engraving SVG**, **Master SVG**, and **Complete project** downloads use paths for fabrication. Split lettering, single-line and bitmap fonts, and assembly labels also use paths in the editable SVG.
 
 ## Glyph data is immutable
 

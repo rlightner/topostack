@@ -20,6 +20,7 @@
   "airspaceTerraced": "{names, list, series}{more, plural, =0 {} other { 외 #곳}}{count, plural, other {은(는)}} 하한 고도가 지상 기준이라 지형 위에 계단식으로 만들어집니다.",
   "airspaceTooComplex": "통짜 공역에는 아크릴 시트 {sheets, number, ::group-off}장이 필요해 {limit}장 한도를 넘습니다. 전체 단면이나 선반 방식, 더 두꺼운 아크릴 또는 더 낮은 상한 고도 제한을 사용한 뒤 다시 생성하세요.",
   "annotationOmitted": "{item, select, northArrow {북쪽 화살표} scaleBar {축척 막대} other {제목}}가 소재에 맞지 않아 생략되었습니다. 출력 크기를 늘리거나 주석 크기를 줄이세요.",
+  "mapTextOmitted": "‘{label}’이 생략되었습니다. 중앙 쪽으로 옮기거나 글자 높이를 줄이세요.",
   "assemblyIdsOmitted": "위층 아래에 가려지는 위치가 없어 {count, plural, other {부품 #개}}({pieces, list, series})에서 조립 번호를 생략했습니다.",
   "aviationDataPartial": "항공 피처 한도에 도달해 일부 공역, 공항, 항행안전시설 또는 장애물이 빠졌을 수 있습니다. 지도 영역을 좁히거나 일부 항공 세부 정보를 끄세요.",
   "aviationDataUnavailable": "FAA 항공 데이터를 사용할 수 없습니다. 데이터가 복구되거나 항공 세부 정보를 끌 때까지 이 프로젝트를 내보낼 수 없습니다.",

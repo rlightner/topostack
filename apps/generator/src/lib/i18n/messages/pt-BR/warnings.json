@@ -20,6 +20,7 @@
   "airspaceTerraced": "{names, list, series}{more, plural, =0 {} other { e mais #}} {count, plural, one {tem} other {têm}} piso definido acima do solo, montado em degraus sobre o terreno.",
   "airspaceTooComplex": "O espaço aéreo maciço exigiria {sheets, number, ::group-off} chapas de acrílico, acima do limite de {limit}. Use a forma em camadas, acrílico mais grosso ou um limite de teto menor e regenere.",
   "annotationOmitted": "{item, select, northArrow {A seta do norte foi omitida} scaleBar {A barra de escala foi omitida} other {O título foi omitido}} porque não cabe no material. Aumente o tamanho de saída ou reduza o tamanho da anotação.",
+  "mapTextOmitted": "“{label}” foi omitido. Mova o rótulo para o centro ou reduza a altura das letras.",
   "assemblyIdsOmitted": "Os IDs de montagem foram omitidos de {count, plural, one {# peça} other {# peças}} ({pieces, list, series}) porque nenhuma posição ficava escondida sob a camada de cima.",
   "aviationDataPartial": "O limite de elementos de aviação foi atingido, então podem faltar espaços aéreos, aeroportos, auxílios à navegação ou obstáculos. Reduza a área do mapa ou desative alguns detalhes de aviação.",
   "aviationDataUnavailable": "Os dados de aviação da FAA estão indisponíveis. Este projeto não pode ser exportado até os dados voltarem ou os detalhes de aviação serem desativados.",

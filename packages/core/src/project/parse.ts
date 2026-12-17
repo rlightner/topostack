@@ -1,5 +1,6 @@
 import { GOLF_STYLES, LAND_CLASSES, MAX_LAND_EXCLUSIONS, PAINT_REGION_KINDS, DEFAULT_PROJECT, DEPTH_CHART_ID_PATTERN, isDepthChartLakeKey, MAP_MARKER_SIZE_MM, MARKER_ICON_ID_PATTERN, MARKER_ICON_UNITS, MARKER_SYMBOLS, MAX_MARKER_ICON_POINTS, MAX_MARKER_ICONS, GRAPHIC_MAX_SIZE_MM, GRAPHIC_MIN_SIZE_MM, GRAPHIC_OPERATIONS, graphicsForOutputMode, MAX_CUSTOM_GRAPHIC_POINTS, MAX_CUSTOM_GRAPHICS, MAX_PLACED_GRAPHICS, MAX_CUSTOM_DATA_NAME_LENGTH, MAX_CUSTOM_DATA_POINTS, MAX_CUSTOM_LINE_POINTS, MAX_CUSTOM_LINES, MAX_MAP_MARKERS, MAX_PROJECT_NAME_LENGTH, MAX_VERTICAL_EXAGGERATION, NORTH_ARROW_ANCHORS, SHEET_NEST_ROTATIONS, type CustomGraphicV1, type CustomLineFeatureV1, type CustomLineKind, type GraphicOperation, type MapMarkerV1, type MarkerIconShapeV1, type MarkerIconV1, type MarkerSymbol, type NorthArrowAnchor, type NorthArrowStyle, type AviationDetailsV1, type LandsDetailsV1, type GolfDetailsV1, type GolfStyle, type PlacedGraphicV1, type PlaqueV1, type ProjectConfigV1, type SheetNestSettingsV1, type UserDepthChartRefV1, type WaterInsertSettingsV1, type AirspaceStackSettingsV1 } from "../types.js";
 import { markerIconPointCount } from "../annotate/marker-icons.js";
+import { MAX_PLACED_TEXT, MAX_PLACED_TEXT_LENGTH, type PlacedTextV1 } from "../types.js";
 import { isTextFont } from "../annotate/font-data.js";
 import { validateProject } from "../pipeline/validate.js";
 
@@ -382,6 +383,30 @@ function userDepthChartsValue(value: unknown): { userDepthCharts?: Record<string
   return Object.keys(charts).length ? { userDepthCharts: charts } : {};
 }
 
+function placedTextValue(value: unknown): PlacedTextV1[] {
+  if (!Array.isArray(value) || value.length > MAX_PLACED_TEXT) throw new Error("Invalid placed text list.");
+  const ids = new Set<string>();
+  return value.map((entry) => {
+    const item = objectFields(entry);
+    if (!item || typeof item.id !== "string" || !/^[a-z0-9-]{1,64}$/.test(item.id) || ids.has(item.id)) throw new Error("Invalid placed text ID.");
+    if (typeof item.text !== "string" || item.text.length > MAX_PLACED_TEXT_LENGTH || [...item.text].some((character) => {
+      const code = character.codePointAt(0)!;
+      return code < 32 || code === 0xfffe || code === 0xffff || (code >= 0xd800 && code <= 0xdfff);
+    })) throw new Error("Invalid placed text.");
+    const placement = scaleBarPlacementValue(item.placement);
+    if (!placement) throw new Error("Map text needs a position.");
+    ids.add(item.id);
+    return {
+      id: item.id,
+      text: item.text,
+      sizeMm: numberValue(item.sizeMm),
+      rotationDeg: numberValue(item.rotationDeg),
+      placement,
+      ...(item.font === undefined ? {} : { font: textFontValue(item.font) }),
+    };
+  });
+}
+
 function manualLayersValue(value: unknown): ProjectConfigV1["manualLayers"] {
   if (value === undefined) return undefined;
   const record = objectFields(value);
@@ -518,6 +543,7 @@ export function parseProject(value: unknown): ProjectConfigV1 {
     ...(markerIcons ? { markerIcons } : {}),
     ...(customGraphics ? { customGraphics } : {}),
     ...(placedGraphics ? { placedGraphics } : {}),
+    ...(record.placedText === undefined ? {} : { placedText: placedTextValue(record.placedText) }),
     markers: markersValue(record.markers, markerIcons),
     customLines: customLinesValue(record.customLines),
     explodedPreview: record.explodedPreview === undefined ? DEFAULT_PROJECT.explodedPreview : numberValue(record.explodedPreview),

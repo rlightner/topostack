@@ -1,7 +1,7 @@
-import { untrack } from "svelte";
-import type { GeometryIRV1, ProjectConfigV1 } from "@topostack/core";
+import { tick, untrack } from "svelte";
+import { MAX_PLACED_TEXT, type GeometryIRV1, type ProjectConfigV1 } from "@topostack/core";
 import { t } from "$lib/i18n/i18n.svelte";
-import { addGraphicToSession, canPlace, draftProject, graphicPlaceableId, hiddenMarkingPrefixes, placeableFor, placementPatch, type PlaceableId, type PlacementSession } from "$lib/studio/placement/placeables";
+import { addGraphicToSession, canPlace, draftProject, graphicPlaceableId, hiddenMarkingPrefixes, placeableFor, placementPatch, placementTextProblems, type PlaceableId, type PlacementSession } from "$lib/studio/placement/placeables";
 import { placementMarginMm } from "$lib/studio/placement/viewport";
 import type { PlacementPhase, PreviewMode } from "$lib/studio/studio-context";
 
@@ -40,13 +40,15 @@ export class PlacementController {
   readonly hiddenPrefixes = $derived.by(() => this.session ? hiddenMarkingPrefixes(this.#host.project()) : []);
   readonly #host: PlacementHost;
   readonly #timers = new Set<ReturnType<typeof setTimeout>>();
+  #trigger: HTMLElement | undefined;
+  #settlement: Promise<void> | undefined;
 
   constructor(host: PlacementHost) {
     this.#host = host;
     // Turning every placeable off, with no graphic left to add, leaves nothing to place.
     $effect(() => {
       const session = this.session;
-      if (session && !canPlace(draftProject(this.#host.project(), session))) untrack(() => this.cancel());
+      if (session && !session.pickingText && !session.draft.placedText && !canPlace(draftProject(this.#host.project(), session))) untrack(() => this.cancel());
     });
   }
 
@@ -54,7 +56,14 @@ export class PlacementController {
     const project = this.#host.project();
     if (this.session) {
       // A second Move button while placing only switches the selection.
-      if (this.phase === "editing" && placeableFor(id).available(draftProject(project, this.session))) this.session = { ...this.session, selected: id };
+      if (this.phase === "editing" && placeableFor(id).available(draftProject(project, this.session))) {
+        this.session = { ...this.session, selected: id, pickingText: false };
+        void tick().then(() => {
+          if (this.session?.selected === id && this.phase === "editing") {
+            document.querySelector<SVGElement>(`.placement-layer [data-placeable="${id}"]`)?.focus({ preventScroll: true });
+          }
+        });
+      }
       return;
     }
     if (!placeableFor(id).available(project)) return;
@@ -78,13 +87,26 @@ export class PlacementController {
     else if (project.customGraphics?.[0]) this.placeGraphic(project.customGraphics[0].id);
   }
 
-  commit(): void {
-    if (!this.session || this.phase !== "editing") return;
-    if (!Object.keys(this.session.draft).length) { this.#close(); return; }
+  addText(trigger?: HTMLElement): void {
+    if (this.session && this.phase !== "editing") return;
+    const project = this.#host.project();
+    const session = this.session ?? { selected: "plaque", draft: {} } as const;
+    if ((draftProject(project, session).placedText?.length ?? 0) >= MAX_PLACED_TEXT) return;
+    const next = { ...session, pickingText: true };
+    if (this.session) this.session = next;
+    else this.#open(next, trigger);
+  }
+
+  commit(restoreFocus = true): Promise<void> {
+    if (this.phase !== "editing") return this.#settlement ?? Promise.resolve();
+    if (!this.session || placementTextProblems(this.#host.project(), this.session).length) return Promise.resolve();
+    if (!Object.keys(this.session.draft).length) { this.#close(restoreFocus); return Promise.resolve(); }
     const committingSession = this.session;
     this.phase = "settling";
     const settled = this.#host.updateFabrication(placementPatch(this.#host.project(), $state.snapshot(this.session.draft))).catch(() => undefined);
-    void Promise.race([settled, new Promise((resolve) => this.#later(resolve, SETTLE_LIMIT_MS))]).then(() => { if (this.session === committingSession) this.#close(); });
+    this.#settlement = settled;
+    void Promise.race([settled, new Promise((resolve) => this.#later(resolve, SETTLE_LIMIT_MS))]).then(() => { if (this.session === committingSession) this.#close(restoreFocus); });
+    return settled;
   }
 
   cancel(): void {
@@ -94,6 +116,8 @@ export class PlacementController {
   /** Leaves placement at once, without the exit animation: a new project replaced the one being placed on. */
   abandon(): void {
     this.session = undefined;
+    this.#trigger = undefined;
+    this.#settlement = undefined;
   }
 
   dispose(): void {
@@ -101,21 +125,35 @@ export class PlacementController {
     this.#timers.clear();
   }
 
-  #open(session: PlacementSession): void {
+  #open(session: PlacementSession, trigger?: HTMLElement): void {
+    this.#trigger = trigger ?? (typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : undefined);
     this.session = session;
     this.phase = "editing";
     this.#host.loadStage();
     this.#pulseFade();
   }
 
-  #close(): void {
+  #close(restoreFocus = true): void {
     const closingSession = this.session;
     this.phase = "closing";
     this.#later(() => {
       if (this.session !== closingSession) return;
+      const trigger = this.#trigger;
+      this.#trigger = undefined;
       this.#pulseFade();
       this.session = undefined;
       this.phase = "editing";
+      if (restoreFocus && trigger) void tick().then(() => {
+        const focused = document.activeElement;
+        if (focused !== document.body && !focused?.closest(".placement-stage")) return;
+        const canFocus = (element: HTMLElement) => element.getClientRects().length > 0 && !element.closest("[inert]") && !element.matches(":disabled");
+        if (canFocus(trigger)) trigger.focus({ preventScroll: true });
+        else {
+          const tab = trigger.closest(".settings-rail")?.querySelector<HTMLElement>("[role=tab][aria-selected=true]");
+          const previewAdd = document.querySelector<HTMLElement>("[data-preview-add-text]");
+          [tab, previewAdd].find((element) => element && canFocus(element))?.focus({ preventScroll: true });
+        }
+      });
     }, reducedMotion() ? 0 : EXIT_MS);
   }
 

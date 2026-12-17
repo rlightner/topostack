@@ -20,6 +20,7 @@
   "airspaceTerraced": "{names, list, series}{more, plural, =0 {} other { and # more}} {count, plural, one {has} other {have}} a floor given above ground, built as steps over the terrain.",
   "airspaceTooComplex": "Solid airspace would require {sheets, number, ::group-off} acrylic sheets, exceeding the {limit}-sheet limit. Use plates or tiers, thicker acrylic, or a lower ceiling cap, then regenerate.",
   "annotationOmitted": "{item, select, northArrow {North arrow} scaleBar {Scale bar} other {Title}} was omitted because it does not fit the material. Increase the output size or reduce the annotation size.",
+  "mapTextOmitted": "“{label}” was omitted. Move it toward the center or reduce its letter height.",
   "assemblyIdsOmitted": "Assembly ids were omitted from {count, plural, one {# piece} other {# pieces}} ({pieces, list, series}) because no position stayed hidden under the layer above.",
   "aviationDataPartial": "The aviation feature limit was reached, so some airspace, airports, navaids, or obstacles may be missing. Narrow the map area or turn off some aviation details.",
   "aviationDataUnavailable": "FAA aviation data is unavailable. This project cannot be exported until the data is restored or aviation details are turned off.",

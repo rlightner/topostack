@@ -1,4 +1,4 @@
-import { decodeFontGlyphs, fontEntry, isFontLoaded, registerFont, type TextFont } from "@topostack/core";
+import { decodeFontGlyphs, fontEntry, isFontLoaded, isLocalFont, registerFont, type TextFont } from "@topostack/core";
 import { networkSignal } from "$lib/domain/network";
 
 /**
@@ -36,11 +36,13 @@ export function ensureFonts(fonts: readonly TextFont[], fetcher: FetchJson = fet
     let pending = loading.get(font);
     if (!pending) {
       pending = (async () => {
+        if (isLocalFont(font)) return (await import("./local-fonts")).loadLocalFont(font);
         const url = glyphUrls[`./font-glyphs/${font}.json`];
         if (!url) throw new Error(`No glyph data ships for ${font}.`);
         registerFont(decodeFontGlyphs(await fetcher(await url())));
       })().catch((error: unknown) => {
         loading.delete(font);
+        if (isLocalFont(font)) throw error;
         throw new FontLoadError(font, error);
       });
       loading.set(font, pending);

@@ -20,6 +20,7 @@
   "airspaceTerraced": "{names, list, series}{more, plural, =0 {} one { in še #} two { in še #} few { in še #} other { in še #}} {count, plural, one {ima} two {imata} few {imajo} other {imajo}} spodnjo mejo, podano nad tlemi, zato so izdelani kot stopnice nad terenom.",
   "airspaceTooComplex": "Polni zračni prostor bi zahteval {sheets, number, ::group-off} akrilnih plošč, kar presega omejitev {limit} plošč. Uporabite cele prereze ali samo police, debelejši akril ali nižjo omejitev zgornje meje in nato znova ustvarite teren.",
   "annotationOmitted": "{item, select, northArrow {Puščica severa je bila izpuščena} scaleBar {Grafično merilo je bilo izpuščeno} other {Naslov je bil izpuščen}}, ker se ne prilega materialu. Povečajte velikost izdelka ali zmanjšajte velikost oznake.",
+  "mapTextOmitted": "Oznaka »{label}« je bila izpuščena. Premaknite jo proti sredini ali zmanjšajte višino črk.",
   "assemblyIdsOmitted": "Montažne oznake so bile izpuščene na {count, plural, one {# kosu} two {# kosih} few {# kosih} other {# kosih}} ({pieces, list, series}), ker noben položaj ni ostal skrit pod plastjo zgoraj.",
   "aviationDataPartial": "Dosežena je bila omejitev letalskih elementov, zato morda manjka del zračnega prostora, letališč, navigacijskih naprav ali ovir. Zožite območje zemljevida ali izklopite nekatere letalske podrobnosti.",
   "aviationDataUnavailable": "Letalski podatki FAA niso na voljo. Tega projekta ni mogoče izvoziti, dokler podatki niso obnovljeni ali letalske podrobnosti izklopljene.",

@@ -1024,7 +1024,7 @@ html:has(.atomm-workbench), body:has(.atomm-workbench) { height: 100%; margin: 0
   :is(.mode-switch, .unit-switch) .ldt-toggle-group__item { flex: 1 0 auto; white-space: nowrap; }
   .atomm-edit-map { width: 100%; margin-top: var(--space-100); }
   .atomm-font-picker { margin: 0; }
-  .atomm-font-picker > small { display: block; margin: 0 var(--gutter) var(--space-100); }
+  .atomm-font-picker > small { display: block; }
   .atomm-number-control { position: relative; display: flex; flex-direction: column; flex: 0 0 92px; width: 92px; min-width: 0; }
   .number-input .atomm-number-control, .coordinate-row .atomm-number-control { flex: 1 1 auto; width: 100%; }
   .number-input:has(.atomm-number-error) { height: auto; background: transparent; border-color: transparent; }

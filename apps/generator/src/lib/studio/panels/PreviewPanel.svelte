@@ -1,9 +1,9 @@
 <script lang="ts">
   import GenerationProgress from "$lib/studio/GenerationProgress.svelte";
   import { basePath } from "$lib/site/paths";
-  import { Box, ChevronDown, FileOutput, Layers3, Map as MapIcon, PenTool, Scan, TriangleAlert, Waves, X } from "@lucide/svelte";
+  import { Box, ChevronDown, FileOutput, Layers3, Map as MapIcon, PenTool, Scan, TriangleAlert, Type, Waves, X } from "@lucide/svelte";
   import { Button } from "@loidolt/theme-svelte";
-  import { displayElevation } from "@topostack/core";
+  import { displayElevation, MAX_PLACED_TEXT } from "@topostack/core";
   import FeedbackButton from "$lib/site/FeedbackButton.svelte";
   import { featuredLayerIndex } from "$lib/studio/preview-summary";
   import LakeDepthHelp from "$lib/studio/panels/LakeDepthHelp.svelte";
@@ -48,7 +48,10 @@
     studio.previewNotice = t("preview.noticeThreeUnavailable");
   }
   /** While placing over the 3D preview, what it hides and how it frames the model. */
-  const threePlacement = $derived(studio.placementBackdrop === "3d" ? { hiddenPrefixes: studio.placementPhase === "closing" ? [] : studio.placementHiddenPrefixes, marginMm: studio.placementMargin, hideMarkings: studio.placementPhase !== "closing", toolbarRows: studio.project.customGraphics?.length ? 2 : 1 } : undefined);
+  let toolbarSpace = $state<number>();
+  $effect(() => { if (!studio.placementBackdrop) toolbarSpace = undefined; });
+  const threePlacement = $derived(studio.placementBackdrop === "3d" ? { hiddenPrefixes: studio.placementPhase === "closing" ? [] : studio.placementHiddenPrefixes, marginMm: studio.placementMargin, hideMarkings: studio.placementPhase !== "closing", toolbarSpace } : undefined);
+  const textLimitReached = $derived((studio.project.placedText?.length ?? 0) >= MAX_PLACED_TEXT);
   // Phones show each view by a short name (the radio keeps its full name) so four views fit one row.
   const SHORT_VIEW_LABELS: Record<string, string> = { get "2d"() { return t("preview.shortViewCut"); }, get "3d"() { return t("preview.shortView3d"); }, get custom() { return t("preview.shortViewData"); } };
   // On a phone-width preview the warnings fold behind one chip so they do not cover the model; wider previews ignore this.
@@ -68,13 +71,16 @@
     {#if studio.mode === "3d" && !studio.embeddedInPlatform && !studio.placementBackdrop}
       <Button class="fit-view" variant="ghost" size="sm" aria-label={t("preview.fitView")} title={t("preview.fitView")} disabled={studio.previewBusy || !threePreview} onclick={() => threePreview?.fitView()}><Scan size={15} aria-hidden="true" /><span class="fit-view__label">{t("preview.fitView")}</span></Button>
     {/if}
+    {#if !studio.embeddedInPlatform && studio.mode !== "custom" && studio.mode !== "export"}
+      <Button class="preview-add-text" variant="ghost" size="sm" data-preview-add-text disabled={textLimitReached || Boolean(studio.placementBackdrop)} title={textLimitReached ? t("labels.mapTextLimit", { count: MAX_PLACED_TEXT }) : undefined} onclick={(event: MouseEvent) => studio.addText(event.currentTarget as HTMLElement)}><Type size={15} aria-hidden="true" />{t("labels.addMapText")}</Button>
+    {/if}
     <div class="preview-readout">
       <span>{t("preview.readoutSize", { width: lengthText(studio.project.widthMm), height: lengthText(studio.project.heightMm), unit: studio.shownLengthUnit })}</span>
       {#if !studio.embeddedInPlatform}<span class="output-summary">{#each studio.outputSummary as item}<span>{item}</span>{/each}</span>{/if}
       <span>{t("preview.readoutElevation", { min: Math.round(displayElevation(studio.geometry.minElevationM, studio.project.units)), max: Math.round(displayElevation(studio.geometry.maxElevationM, studio.project.units)), unit: studio.shownElevationUnit })}</span>
     </div>
   </div>
-  <div class="preview-stage" aria-busy={studio.previewBusy} data-placement-graphics={studio.project.customGraphics?.length ? "" : undefined} data-placement-fade={studio.placementFade || undefined}
+  <div class="preview-stage" aria-busy={studio.previewBusy} style:--placement-toolbar-space={toolbarSpace === undefined ? undefined : `${toolbarSpace}px`} data-placement-fade={studio.placementFade || undefined}
     data-building-markings={studio.detailCounts.building} data-road-markings={studio.detailCounts.road} data-trail-markings={studio.detailCounts.trail} data-transportation-label-markings={studio.detailCounts.transportationLabel} data-water-markings={studio.detailCounts.water} data-contour-markings={studio.detailCounts.contour} data-alignment-markings={studio.detailCounts.alignment} data-elevation-markings={studio.detailCounts.elevation}
     data-north-markings={studio.detailCounts.north} data-scale-markings={studio.detailCounts.scale} data-plaque-markings={studio.detailCounts.plaque} data-marker-markings={studio.detailCounts.marker} data-custom-line-markings={studio.detailCounts.customLine} data-aviation-markings={studio.detailCounts.aviation} data-aviation-label-markings={studio.detailCounts.aviationLabel} data-land-markings={studio.detailCounts.land} data-land-label-markings={studio.detailCounts.landLabel}>
     {#if !studio.embeddedInPlatform}<FeedbackButton edge getContext={getFeedbackContext} />{/if}
@@ -102,7 +108,7 @@
       <div class="preview-loading">{t("preview.loadingThreePreview")}</div>
     {/if}
     {#if studio.placementBackdrop && PlacementStage && (studio.placementBackdrop === "flat" || studio.ThreePreview)}
-      <PlacementStage backdrop={studio.placementBackdrop} phase={studio.placementPhase} geometry={studio.geometry} project={studio.project} cropShape={studio.sourceProject.cropShape} session={studio.placement!} marginMm={studio.placementMargin} hiddenPrefixes={studio.placementHiddenPrefixes} onChange={(session) => { studio.placement = session; }} onDone={commitPlacement} onCancel={cancelPlacement} />
+      <PlacementStage backdrop={studio.placementBackdrop} phase={studio.placementPhase} geometry={studio.geometry} project={studio.project} cropShape={studio.sourceProject.cropShape} session={studio.placement!} marginMm={studio.placementMargin} hiddenPrefixes={studio.placementHiddenPrefixes} onChange={(session) => { studio.placement = session; }} onDone={commitPlacement} onCancel={cancelPlacement} onToolbarSpace={(pixels) => { toolbarSpace = pixels; }} />
     {/if}
     {#if studio.mode === "3d" || studio.mode === "engraving"}<PlaceGraphicsButton />{/if}
     {#if studio.mode !== "map" && studio.mode !== "custom"}
@@ -130,7 +136,7 @@
           </div>
         {/if}
         <div id="preview-warnings" class="warning-list">
-        {#each studio.visibleWarnings as warning (`${warning.code}-${warning.message}`)}
+        {#each studio.visibleWarnings as warning}
           <div class="preview-warning">
             <span class="warning-icon" aria-hidden="true">!</span>
             <p>{warningText(warning)}{#if warning.code === "LAKE_DEPTH_PREDICTED"}&nbsp;<LakeDepthHelp {openLakeDepthHelp} />{/if}{#if warning.action === "fit-lake-depth" && !studio.project.fitLakeDepth} <Button class="warning-action" disabled={studio.previewBusy} onclick={() => void updateFabrication({ fitLakeDepth: true })}>{t("preview.fitDepth")}</Button>{/if}{#if warning.action === "fit-sea-depth" && !studio.project.fitSeaDepth} <Button class="warning-action" disabled={studio.previewBusy} onclick={() => void updateFabrication({ fitSeaDepth: true, waterDepthLayerLimit: Math.max(SEA_FIT_DEFAULT_LAYERS, studio.project.waterDepthLayerLimit ?? 0) })}>{t("preview.fitDepth")}</Button>{/if}</p>

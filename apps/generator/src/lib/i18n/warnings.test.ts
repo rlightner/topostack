@@ -98,6 +98,7 @@ describe("generation warnings in English", () => {
     ["annotationOmitted", { item: "northArrow" }, "North arrow was omitted because it does not fit the material. Increase the output size or reduce the annotation size."],
     ["annotationOmitted", { item: "scaleBar" }, "Scale bar was omitted because it does not fit the material. Increase the output size or reduce the annotation size."],
     ["annotationOmitted", { item: "title" }, "Title was omitted because it does not fit the material. Increase the output size or reduce the annotation size."],
+    ["mapTextOmitted", { label: "Walden Pond" }, "“Walden Pond” was omitted. Move it toward the center or reduce its letter height."],
     ["elevationLabelsOmitted", { count: 1, layers: ["4"] }, "Elevation labels were omitted from layer 4 because no collision-free position fit the exposed face."],
     ["elevationLabelsOmitted", { count: 3, layers: ["2", "5", "9"] }, "Elevation labels were omitted from layers 2, 5, 9 because no collision-free position fit the exposed face."],
     ["graphicOmitted", { number: 2 }, "Graphic 2 was omitted because it does not fit the material. Make it smaller or move it inward."],

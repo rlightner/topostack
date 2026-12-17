@@ -1,14 +1,15 @@
 <script lang="ts">
   import { Archive, ArrowLeft, ArrowRight, ArrowUpRight, Check, Download, Droplets, FileJson, FileType, Heart, Layers3, ListOrdered, PenTool, Plane, SprayCan, X, Zap } from "@lucide/svelte";
   import { Button, IconButton } from "@loidolt/theme-svelte";
-  import { PAINT_REGION_LABELS, type ProjectConfigV1 } from "@topostack/core";
+  import { PAINT_REGION_LABELS, isLocalFont, projectFonts, type ProjectConfigV1 } from "@topostack/core";
   import { tick, type Snippet } from "svelte";
-  import type { DownloadOption } from "$lib/studio/native-export";
+  import type { DownloadOption, DownloadSettings } from "$lib/studio/native-export";
+  import type { EditableSvgCheck, EditableSvgSource } from "$lib/studio/editable-svg";
   import { donationUrl } from "$lib/site/support";
   import { basePath } from "$lib/site/paths";
   const base = basePath();
 
-  let { open, project, summary, panelCount, nested = false, acrylicCount = 0, acrylicNested = false, airspaceCount = 0, blockedReason, preparing, phase, title, detail, onDownload, onClose, panelsStep, sheetsStep, onSavePreview, onCopyLink, onShare, previewImageBusy = false, previewImageStatus = "" }: {
+  let { open, project, summary, panelCount, nested = false, acrylicCount = 0, acrylicNested = false, airspaceCount = 0, blockedReason, editableSource, placementDraft, preparing, phase, title, detail, onDownload, onClose, panelsStep, sheetsStep, onSavePreview, onCopyLink, onShare, previewImageBusy = false, previewImageStatus = "" }: {
     open: boolean;
     project: ProjectConfigV1;
     /** The same counts the top bar shows, e.g. "12 layers · 9 cut panels". */
@@ -22,11 +23,13 @@
     /** Airspace panels; 0 without airspace. */
     airspaceCount?: number;
     blockedReason: string | undefined;
+    editableSource?: EditableSvgSource;
+    placementDraft?: { problems: readonly string[]; apply: () => Promise<void> };
     preparing: boolean;
     phase: string;
     title: string;
     detail: string;
-    onDownload: (option: DownloadOption) => void;
+    onDownload: (option: DownloadOption, settings?: DownloadSettings) => void;
     onClose: () => void;
     /** Nests and seams: the first step of a layered export. */
     panelsStep?: Snippet;
@@ -38,6 +41,17 @@
     previewImageBusy?: boolean;
     previewImageStatus?: string;
   } = $props();
+  let includeFonts = $state(false);
+  const hasImportedFonts = $derived(projectFonts(project, true).some(isLocalFont));
+
+  function download(option: DownloadOption) {
+    if (option === "editable") {
+      if (!artworkDisabled && editableCheck?.textCount) onDownload(option, { editableSvg: editableCheck.file });
+    }
+    else if (option === "project" && hasImportedFonts && includeFonts) onDownload(option, { includeFonts });
+    else onDownload(option);
+  }
+
   let dialog: HTMLDialogElement;
   let stepBody = $state<HTMLElement>();
 
@@ -94,28 +108,75 @@
   }
   const artworkDisabled = $derived(preparing || Boolean(blockedReason));
   const blockedBy = $derived(blockedReason ? "export-blocked-reason" : undefined);
+  let applyingPlacement = $state(false);
+  let applyError = $state("");
+  let checked = $state.raw<{ source: EditableSvgSource; result?: EditableSvgCheck; error?: string }>();
+  const editableCheck = $derived(checked?.source === editableSource ? checked?.result : undefined);
+  const editableError = $derived(checked?.source === editableSource ? checked?.error : undefined);
+
+  $effect(() => {
+    const source = editableSource;
+    checked = undefined;
+    if (!open || step.id !== "download" || blockedReason || placementDraft || applyingPlacement || !source) return;
+    let active = true;
+    // Let the download step paint before serializing a large map.
+    const timer = setTimeout(() => void import("$lib/studio/editable-svg").then(({ checkEditableSvg }) => checkEditableSvg(source)).then((result) => {
+      if (active) checked = { source, result };
+    }, (error: unknown) => {
+      if (active) checked = { source, error: error instanceof Error ? error.message : "The SVG could not be prepared." };
+    }), 0);
+    return () => { active = false; clearTimeout(timer); };
+  });
+
+  async function applyPlacement(): Promise<void> {
+    if (!placementDraft || placementDraft.problems.length || applyingPlacement) return;
+    applyingPlacement = true;
+    applyError = "";
+    try {
+      await placementDraft.apply();
+    } catch (error) {
+      applyError = error instanceof Error ? error.message : "Placement could not be applied.";
+    } finally {
+      applyingPlacement = false;
+    }
+    if (open && !applyError) await goTo(step.id);
+  }
 
   $effect(() => {
     if (open && !dialog.open) {
       // Every export starts from the first step; the step list lets a returning maker jump ahead.
       stepId = undefined;
+      includeFonts = false;
+      applyError = "";
       dialog.showModal();
     }
     else if (!open && dialog.open) dialog.close();
   });
 
   function closeFromBackdrop(event: MouseEvent): void {
-    if (event.target !== dialog) return;
+    if (event.target !== dialog || applyingPlacement) return;
     const bounds = dialog.getBoundingClientRect();
     if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
   }
 </script>
 
-<dialog bind:this={dialog} class="ldt-dialog export-dialog" aria-labelledby="export-dialog-title" aria-describedby="export-dialog-description" onclose={onClose} onmousedown={closeFromBackdrop}>
+<dialog bind:this={dialog} class="ldt-dialog export-dialog" aria-labelledby="export-dialog-title" aria-describedby="export-dialog-description" onclose={onClose} oncancel={(event) => { if (applyingPlacement) event.preventDefault(); }} onmousedown={closeFromBackdrop}>
   <header class="ldt-dialog__header">
     <div><h2 id="export-dialog-title" class="ldt-dialog__title">Export your project</h2><p id="export-dialog-description" class="ldt-dialog__description">{project.name} · {summary}</p></div>
-    <IconButton label="Close export dialog" onclick={() => dialog.close()}><X size={19} /></IconButton>
+    <IconButton label="Close export dialog" disabled={applyingPlacement} onclick={() => dialog.close()}><X size={19} /></IconButton>
   </header>
+  {#if placementDraft || applyingPlacement}
+    <div class="ldt-dialog__body export-dialog-body" aria-busy={applyingPlacement}>
+      <p>Apply your placement changes before exporting this project.</p>
+      {#if placementDraft?.problems.length}<ul>{#each placementDraft.problems as problem}<li>{problem}</li>{/each}</ul>{/if}
+      {#if applyError}<p role="alert">{applyError}</p>{/if}
+    </div>
+    <footer class="ldt-dialog__footer export-dialog-footer">
+      <Button variant="ghost" disabled={applyingPlacement} onclick={() => dialog.close()}>Return to editing</Button>
+      <span class="export-dialog-footer-spacer"></span>
+      <Button variant="primary" disabled={applyingPlacement || Boolean(placementDraft?.problems.length)} onclick={() => void applyPlacement()}>{applyingPlacement ? "Applying placement…" : "Apply and export"}</Button>
+    </footer>
+  {:else}
   <nav class="export-steps" aria-label="Export steps">
     <ol>
       {#each steps as item, index (item.id)}
@@ -151,6 +212,31 @@
           <span class="export-feedback-copy"><strong>{title}</strong><small>{detail}</small></span>
         </div>
       {/if}
+      <section class="export-editable" aria-labelledby="export-editable-title">
+        <button type="button" class="export-row" disabled={artworkDisabled || !editableCheck?.textCount} aria-describedby="export-editable-status" onclick={() => download("editable")}>
+          <span class="export-row-icon"><FileType size={20} strokeWidth={1.6} /></span>
+          <span class="export-row-copy"><strong id="export-editable-title">Download editable SVG</strong><span>For Affinity, Inkscape, and other vector editors.</span></span>
+          <span class="export-row-format">SVG <Download size={14} aria-hidden="true" /></span>
+        </button>
+        <div id="export-editable-status" class="export-editable-status" role="status">
+          {#if blockedReason}
+            <p>{blockedReason}</p>
+          {:else if editableError}
+            <p>{editableError}</p>
+          {:else if editableCheck}
+            {#if editableCheck.textCount}
+              <p>{editableCheck.textCount} editable text {editableCheck.textCount === 1 ? "object" : "objects"}. Install the fonts in your editor to match the preview.</p>
+            {:else}
+              <p>No labels can be edited in this SVG. Use an outline font and place the lettering on a single surface.</p>
+            {/if}
+            {#if editableCheck.issues.length}
+              <ul>{#each editableCheck.issues as issue (issue.id)}<li><strong>{issue.label}</strong> · {issue.advice}</li>{/each}</ul>
+            {/if}
+          {:else if editableSource}
+            <p>Checking which labels stay editable…</p>
+          {/if}
+        </div>
+      </section>
       <section class="export-software" aria-labelledby="export-software-title">
         <h3 id="export-software-title">{layered ? "Or open it in your laser software" : "Or take one file for your laser software"}</h3>
         <div class="export-rows">
@@ -166,7 +252,10 @@
           </div>
         </details>
       {/if}
-      <button type="button" class="export-row export-row--settings" disabled={preparing} onclick={() => onDownload("project")}>
+      {#if hasImportedFonts}
+        <label class="export-font-attachment"><input type="checkbox" bind:checked={includeFonts} disabled={preparing} /> Include font files I have permission to share in Project settings</label>
+      {/if}
+      <button type="button" class="export-row export-row--settings" disabled={preparing} onclick={() => download("project")}>
         <span class="export-row-icon"><FileJson size={20} strokeWidth={1.6} /></span>
         <span class="export-row-copy"><strong>Project settings</strong><span>Continue later; works before generating. Regenerate terrain after importing.</span></span>
         <span class="export-row-format">JSON <Download size={14} aria-hidden="true" /></span>
@@ -200,10 +289,11 @@
       <Button variant="primary" onclick={() => dialog.close()}>Done</Button>
     {/if}
   </footer>
+  {/if}
 </dialog>
 
 {#snippet fileRow(file: ExportFile)}
-  <button type="button" class="export-row" disabled={artworkDisabled || file.unavailable} aria-describedby={blockedBy} onclick={() => onDownload(file.id)}>
+  <button type="button" class="export-row" disabled={artworkDisabled || file.unavailable} aria-describedby={blockedBy} onclick={() => download(file.id)}>
     <span class="export-row-icon"><file.icon size={20} strokeWidth={1.6} /></span>
     <span class="export-row-copy"><strong>{file.label}</strong><span>{file.hint}</span></span>
     <span class="export-row-format">{file.format} <Download size={14} aria-hidden="true" /></span>

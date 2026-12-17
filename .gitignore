@@ -7,7 +7,8 @@ dist/
 .dev.vars.*
 !.dev.vars.example
 .env
-.env.local
+.env.*
+!.env.example
 *.zip
 *.zip.sha256
 coverage/

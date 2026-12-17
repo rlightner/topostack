@@ -1,0 +1,12 @@
+{
+  "$schema": "https://t3.codes/schema/t3.json",
+  "scripts": [
+    {
+      "name": "Copy worktree env files",
+      "command": "node -e \"import(require('node:url').pathToFileURL(process.env.T3CODE_PROJECT_ROOT + '/scripts/dev/copy-worktree-env.mjs').href)\"",
+      "icon": "configure",
+      "runOnWorktreeCreate": true,
+      "async": false
+    }
+  ]
+}

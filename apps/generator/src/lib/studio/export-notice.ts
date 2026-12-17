@@ -3,7 +3,7 @@ import { exportBlockText } from "$lib/i18n/warnings";
 import { createSubscriber } from "svelte/reactivity";
 import type { ExportUpdate } from "$lib/atomm/atomm-bridge";
 import { t } from "$lib/i18n/i18n.svelte";
-import { prepareProjectSettings, prepareSelectedDownload, startBrowserDownload, type DownloadOption } from "$lib/studio/native-export";
+import { prepareProjectSettings, prepareSelectedDownload, startBrowserDownload, type DownloadOption, type DownloadSettings, type PreparedDownload } from "$lib/studio/native-export";
 import { projectFileCharts } from "$lib/studio/project-file";
 import { errorText } from "$lib/i18n/errors";
 
@@ -69,6 +69,7 @@ export class ExportNotice {
 
 export interface DownloadRequest {
   option: DownloadOption;
+  settings?: DownloadSettings;
   geometry: GeometryIRV1;
   project: ProjectConfigV1;
   /** Lay the files out on stock sheets, when the maker nested them. */
@@ -83,7 +84,7 @@ export interface DownloadRequest {
 }
 
 /** Build and start a browser download, reporting progress and failures through `notice`. */
-export async function downloadProject({ option, geometry, project, sheetPlan, acrylicSheetPlan, notice, track, nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve())) }: DownloadRequest): Promise<void> {
+export async function downloadProject({ option, settings, geometry, project, sheetPlan, acrylicSheetPlan, notice, track, nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve())) }: DownloadRequest): Promise<void> {
   if (notice.phase === "preparing") return;
   const tracked = option !== "project" && option !== "assembly";
   const reason = option === "project" ? undefined : exportBlockText(exportBlockMessage(geometry, project));
@@ -95,19 +96,25 @@ export async function downloadProject({ option, geometry, project, sheetPlan, ac
   notice.apply({ phase: "preparing", intent: "download" });
   await nextFrame();
   try {
-    const charts = option === "project" || option === "all" ? await projectFileCharts(project) : [];
-    const download = option === "project"
-      ? prepareProjectSettings(project, charts)
-      : await (async () => {
-        const { buildProjectPackage, loadGuideFonts, withLightBurnProjects } = await import("$lib/studio/export-policy");
-        // Only the booklet uses the fonts; skip fetching them for files without it.
-        const guideFonts = option === "all" || option === "assembly" ? await loadGuideFonts() : [];
-        const output = buildProjectPackage(geometry, project, { guideFonts, sheetPlan, acrylicSheetPlan, charts, includeProjectFile: option === "all" });
-        return prepareSelectedDownload(option === "lightburn" ? await withLightBurnProjects(output) : output, option);
-      })();
+    let download: PreparedDownload;
+    if (option === "editable") {
+      if (!settings?.editableSvg) throw new Error("Check editable text before downloading the SVG.");
+      download = { ...settings.editableSvg, fileCount: 1 };
+    } else if (option === "project") {
+      const charts = await projectFileCharts(project);
+      const fonts = settings?.includeFonts ? await (await import("$lib/domain/local-fonts")).projectFontFiles(project) : undefined;
+      download = fonts ? prepareProjectSettings(project, charts, fonts) : prepareProjectSettings(project, charts);
+    } else {
+      const charts = option === "all" ? await projectFileCharts(project) : [];
+      const { buildProjectPackage, loadGuideFonts, withLightBurnProjects } = await import("$lib/studio/export-policy");
+      // Only the booklet uses the fonts; skip fetching them for files without it.
+      const guideFonts = option === "all" || option === "assembly" ? await loadGuideFonts() : [];
+      const output = buildProjectPackage(geometry, project, { guideFonts, sheetPlan, acrylicSheetPlan, charts, includeProjectFile: option === "all" });
+      download = await prepareSelectedDownload(option === "lightburn" ? await withLightBurnProjects(output) : output, option);
+    }
     startBrowserDownload(download);
     if (tracked) track("export_prepared");
-    notice.apply({ phase: "ready", intent: "download", fileCount: download.fileCount });
+    notice.apply({ phase: "ready", intent: "download", fileCount: download.fileCount, ...(option === "editable" ? { layoutNote: download.filename } : {}) });
   } catch (error) {
     if (tracked) track("export_failed");
     notice.apply({ phase: "error", intent: "download", message: errorText(error, t("status.exportDownloadFailed")) });

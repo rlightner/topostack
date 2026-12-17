@@ -1,10 +1,13 @@
+import { fontEntry } from "../annotate/font-data.js";
+import { placedTextMarking } from "../annotate/placed-text.js";
+import { wholeMarkingOnSide } from "./marking-clip.js";
 import { graphicOperationFor } from "../types.js";
 import { removeTinyRing } from "./contours.js";
 import { groundWidthMFor } from "./stack-plan.js";
 import polygonClipping, { type MultiPolygon } from "polygon-clipping";
-import { clipPolyline, normalizeMultiPolygon, pointInPreparedPolygons, pointInRing, type PreparedPolygons, preparePolygons, toMultiPolygon } from "../primitives/geometry2d.js";
+import { clipPolyline, normalizeMultiPolygon, pointInPreparedPolygons, type PreparedPolygons, preparePolygons, toMultiPolygon } from "../primitives/geometry2d.js";
 import { labelGeometry } from "../annotate/labels.js";
-import { labelFootprint, placeElevationLabelStack, type CoordinatedElevationLabel } from "../annotate/label-placement.js";
+import { annotationFits, insetFits, placeElevationLabelStack, type CoordinatedElevationLabel } from "../annotate/label-placement.js";
 import { geoPointToMapPoint, longitudeInBounds, markerCenterForAnchor, markerPolygons } from "../annotate/markers.js";
 import { markerLayerPolygons } from "../annotate/marker-placement.js";
 import { GRAPHIC_CLEARANCE_MM, placedGraphicMarkingPrefix, placedGraphicPolygons } from "../annotate/graphics.js";
@@ -13,7 +16,7 @@ import { northArrowMarkings } from "../annotate/north-arrow.js";
 import { scaleBarMarkings } from "../annotate/scale-bar.js";
 import { plaqueFootprint, plaqueMarkings } from "../annotate/plaque.js";
 import { displayElevation, elevationUnit } from "../primitives/units.js";
-import { isSeaSheet, layerElevationM, DEFAULT_TEXT_STYLE, MAP_MARKER_CLEARANCE_MM, MAP_MARKER_SIZE_MM, type LayerIR, type Point2D, type OperationPath, type Polygon2D, type UnitSystem } from "../types.js";
+import { isSeaSheet, layerElevationM, MAP_MARKER_CLEARANCE_MM, MAP_MARKER_SIZE_MM, type LayerIR, type Point2D, type OperationPath, type Polygon2D, type UnitSystem } from "../types.js";
 import type { GenerationContext } from "./generation-context.js";
 import type { LayerClip } from "./layer-clips.js";
 
@@ -28,24 +31,12 @@ interface AnnotationPlacer {
   push(markings: OperationPath[], followSurface: boolean): void;
 }
 
-const INSET_CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
-
-/** Whether a square `inset` either side of every point stays inside the crop, so a stroke that wide drawn through them is not cut off. */
-function insetFits(points: Point2D[], inset: number, clip: Point2D[]): boolean {
-  return points.every(({ x, y }) => INSET_CORNERS.every(([dx, dy]) => pointInRing({ x: x + dx * inset, y: y + dy * inset }, clip)));
-}
-
 export function annotationPlacer({ config, clip, warnings, flatEngraving }: GenerationContext, clips: LayerClip[]): AnnotationPlacer {
   const baseLayer = clips[0]!.layer;
   return {
     // All crop boundaries are convex, so endpoint/label-box checks suffice.
     fits(markings, item) {
-      const fits = markings.every((marking) => {
-        const points = [...marking.points];
-        // The text's own footprint, turned with it and including glyphs past their advance box.
-        if (marking.label && marking.points[0]) points.push(...labelFootprint(marking.label, marking.points[0], marking.labelRotationRad ?? 0, marking.textStyle ?? DEFAULT_TEXT_STYLE, 0));
-        return insetFits(points, config.lineStyle.annotationMm / 2, clip);
-      });
+      const fits = markings.every((marking) => annotationFits(marking, config.lineStyle.annotationMm / 2, clip));
       if (!fits) warnings.push({ code: "LABEL_OMITTED", message: `${ANNOTATION_NAMES[item]} was omitted because it does not fit the material. Increase the output size or reduce the annotation size.`, messageKey: "annotationOmitted", params: { item } });
       return fits;
     },
@@ -58,6 +49,14 @@ export function annotationPlacer({ config, clip, warnings, flatEngraving }: Gene
       // Letters use the same strokes as preview/SVG text so they remain complete
       // even when a contour passes through a glyph.
       for (const marking of markings) {
+        if (marking.label && marking.textStyle && fontEntry(marking.textStyle.font).kind === "outline") {
+          const whole = clips.find(({ material, covering }) =>
+            wholeMarkingOnSide(marking, material, "inside") && wholeMarkingOnSide(marking, covering, "outside"));
+          if (whole) {
+            whole.layer.markings.push(marking);
+            continue;
+          }
+        }
         const text = marking.label && marking.points[0]
           ? labelGeometry(marking.label, marking.points[0], 0, 0, marking.labelRotationRad, marking.textStyle)
           : undefined;
@@ -101,6 +100,16 @@ export function placeAnnotations(context: GenerationContext, clips: LayerClip[])
     // Like the compass, the bar follows the exposed surface: on the bottom
     // sheet alone, the sheets above covered most of it.
     addAnnotation(scaleBarMarkings(config, groundWidthMFor(source.bounds)), "scaleBar", true);
+  }
+}
+
+export function placeMapText(context: GenerationContext, clips: LayerClip[]): void {
+  const placer = annotationPlacer(context, clips);
+  for (const item of context.config.placedText ?? []) {
+    if (!item.text.trim()) continue;
+    const marking = placedTextMarking(context.config, item);
+    if (annotationFits(marking, context.config.lineStyle.annotationMm / 2, context.clip)) placer.push([marking], true);
+    else context.warnings.push({ code: "LABEL_OMITTED", message: `“${item.text.trim()}” was omitted. Move it toward the center or reduce its letter height.`, messageKey: "mapTextOmitted", params: { label: item.text.trim() } });
   }
 }
 

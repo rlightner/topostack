@@ -16,7 +16,22 @@ import {
   rotatedPoint,
   segmentsIntersect,
 } from "../primitives/geometry2d.js";
-import { DEFAULT_TEXT_STYLE, type LayerIR, type Point2D, type Polygon2D, type ProjectConfigV1, type TextStyleV1 } from "../types.js";
+import { DEFAULT_TEXT_STYLE, type LayerIR, type OperationPath, type Point2D, type Polygon2D, type ProjectConfigV1, type TextStyleV1 } from "../types.js";
+
+const INSET_CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
+
+export function insetFits(points: Point2D[], inset: number, crop: Point2D[]): boolean {
+  return points.every(({ x, y }) => INSET_CORNERS.every(([dx, dy]) => pointInRing({ x: x + dx * inset, y: y + dy * inset }, crop)));
+}
+
+/** The crop is convex, so checking the endpoints, ink box, and stroke margin suffices. */
+export function annotationFits(marking: OperationPath, inset: number, crop: Point2D[]): boolean {
+  const points = [...marking.points];
+  if (marking.label && marking.points[0]) {
+    points.push(...labelFootprint(marking.label, marking.points[0], marking.labelRotationRad ?? 0, marking.textStyle ?? DEFAULT_TEXT_STYLE, 0));
+  }
+  return insetFits(points, inset, crop);
+}
 
 /**
  * Space kept between a hidden label's ink and the edge of the material that

@@ -20,6 +20,7 @@
   "airspaceTerraced": "{names, list, series}{more, plural, =0 {} other { và # vùng khác}} {count, plural, other {có}} sàn độ cao tính từ mặt đất, được dựng thành các bậc trên địa hình.",
   "airspaceTooComplex": "Vùng trời đặc sẽ cần {sheets, number, ::group-off} tấm mica, vượt giới hạn {limit} tấm. Hãy dùng kiểu cả lát cắt hoặc chỉ bậc, mica dày hơn hoặc giới hạn trần thấp hơn, rồi tạo lại.",
   "annotationOmitted": "Đã bỏ {item, select, northArrow {Mũi tên chỉ bắc} scaleBar {Thước tỷ lệ} other {Tiêu đề}} vì không vừa vật liệu. Hãy tăng kích thước đầu ra hoặc giảm cỡ chú thích.",
+  "mapTextOmitted": "Đã bỏ qua “{label}”. Hãy di chuyển nhãn về phía tâm hoặc giảm chiều cao chữ.",
   "assemblyIdsOmitted": "Đã bỏ mã lắp ráp khỏi {count, plural, other {# chi tiết}} ({pieces, list, series}) vì không có vị trí nào được lớp trên che khuất.",
   "aviationDataPartial": "Đã đạt giới hạn đối tượng hàng không, nên có thể thiếu một số vùng trời, sân bay, đài dẫn đường hoặc chướng ngại vật. Hãy thu hẹp vùng bản đồ hoặc tắt bớt chi tiết hàng không.",
   "aviationDataUnavailable": "Dữ liệu hàng không FAA không khả dụng. Không thể xuất dự án này cho đến khi dữ liệu được khôi phục hoặc tắt chi tiết hàng không.",

@@ -8,7 +8,7 @@ export { openContourPath, CONTOUR_SIMPLIFICATION_TOLERANCE_MM } from "./pipeline
 // placement), so the prepared form is public even though the primitives stay internal.
 export { boundsOverlap, clipPolyline, preparePolygons, distanceToSegment, polylineLength, ringBounds, signedArea, type Bounds2D, type PreparedPolygons } from "./primitives/geometry2d.js";
 export { labelGeometry, labelDimensions, labelLineSegments, labelPathData, labelSvgPaths, roundText, unsupportedLabelCharacters, type LabelLineSegment } from "./annotate/labels.js";
-export { FONT_CATALOG, clearRegisteredFonts, decodeFontGlyphs, fontEntry, isBitmapFont, isFontLoaded, missingGlyphs, projectFonts, registerFont, type FontCatalogEntry, type FontGlyphsV1, type FontKind } from "./annotate/font-data.js";
+export { FONT_CATALOG, clearRegisteredFonts, decodeFontGlyphs, fontEntry, isBitmapFont, isFontLoaded, isLocalFont, missingGlyphs, projectFonts, registerFont, registerFontSource, type FontCatalogEntry, type FontGlyphsV1, type FontKind } from "./annotate/font-data.js";
 export { markerCenterForAnchor, markerIcon, markerPolygons, markerSymbolPaths, unwrapGeoPath, unwrapLongitude } from "./annotate/markers.js";
 export { buildMarkerIcon, iconShapePolygons, markerIconPointCount, markerIconPolygons, type MarkerIconPaint } from "./annotate/marker-icons.js";
 export { placedGraphicCenter, placedGraphicFootprint, placedGraphicMarkingPrefix, placedGraphicMarkings, placedGraphicPlacementAt, placedGraphicSource } from "./annotate/graphics.js";
@@ -19,8 +19,8 @@ export { scaleBarCenter, scaleBarFootprint, scaleBarMarkings, scaleBarPlacementA
 export { flatArtworkMarkings, visibleMarkings } from "./pipeline/marking-clip.js";
 export { layerToSvg } from "./export/svg.js";
 export type { GuideFont } from "./export/assembly-guide.js";
-export { MAX_PROJECT_FILE_BYTES, projectSettingsBlob } from "./export/project-file.js";
-export { buildFabricationPackage, buildProjectPackage, type PackageOptions } from "./export/packages.js";
+export { MAX_PROJECT_FILE_BYTES, projectSettingsBlob, type ProjectFontAttachment } from "./export/project-file.js";
+export { buildFabricationPackage, buildProjectPackage, renderEditableSvg, type PackageOptions } from "./export/packages.js";
 export { createXtoolId, svgToXtoolCanvas } from "./export/xtool.js";
 export { LIGHTBURN_LAYERS, svgToLightBurn, svgPagesToLightBurn, type LightBurnLayer, type LightBurnLayerKey, type LightBurnOptions } from "./export/lightburn.js";
 export { DEFAULT_SHEET_NESTING, SHEET_NEST_LIMITS, resolveSheetNestSettings, type SheetNestSettingsResult } from "./export/sheet-nest/resolve.js";
@@ -60,3 +60,4 @@ export { executeGeometryTask, type GeometryTask, type GeometryBatch, type Geomet
 
 // Reading, describing and planning projects; also published alone as `@topostack/core/project`.
 export * from "./project/index.js";
+export { PLACED_TEXT_PREFIX, placedTextCenter, placedTextFits, placedTextFootprint, placedTextMarking, placedTextPlacementAt } from "./annotate/placed-text.js";

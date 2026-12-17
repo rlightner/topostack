@@ -20,6 +20,7 @@
   "airspaceTerraced": "{names, list, series}{more, plural, =0 {} other { ほか # 件}}{count, plural, other {}}は下限高度が地表からの高さで指定されているため、地形の上に段状に作られます。",
   "airspaceTooComplex": "ソリッドの空域には {sheets, number, ::group-off} 枚のアクリルシートが必要で、上限の {limit} 枚を超えます。断面全体や段のみの構成、厚いアクリル、または低めの上限高度の制限を使ってから再生成してください。",
   "annotationOmitted": "{item, select, northArrow {方位記号} scaleBar {スケールバー} other {タイトル}}は素材に収まらないため省略されました。出力サイズを大きくするか、注記のサイズを小さくしてください。",
+  "mapTextOmitted": "「{label}」は省略されました。中央に移動するか、文字の高さを小さくしてください。",
   "assemblyIdsOmitted": "上の層の下に隠れる位置がなかったため、{count, plural, other {# 個のパーツ}}（{pieces, list, series}）で組立番号を省略しました。",
   "aviationDataPartial": "航空データの地物数の上限に達したため、一部の空域、空港、航法援助施設、障害物が欠けている可能性があります。地図範囲を狭めるか、一部の航空情報をオフにしてください。",
   "aviationDataUnavailable": "FAA 航空データを利用できません。データが復旧するか航空情報をオフにするまで、このプロジェクトはエクスポートできません。",

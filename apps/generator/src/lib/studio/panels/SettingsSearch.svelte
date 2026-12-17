@@ -17,7 +17,7 @@
   let active = $state(0);
   let hits = $state<Hit[]>([]);
   const MAX_HITS = 8;
-  const CONTROLS = "input[aria-label], select[aria-label], textarea[aria-label], [role=switch][aria-label], [role=radiogroup][aria-label], label.field-row";
+  const CONTROLS = "input[aria-label], select[aria-label], textarea[aria-label], [role=switch][aria-label], [role=radiogroup][aria-label], label.field-row, button[data-setting-search][aria-label]:not(:disabled)";
 
   function panelOf(element: Element): PanelId | undefined {
     const id = element.closest<HTMLElement>("[data-panel]")?.dataset.panel;
@@ -43,7 +43,7 @@
     active = 0;
     if (!terms.length) { hits = []; return; }
     hits = index()
-      .filter((hit) => terms.every((term) => `${hit.label} ${PANEL_LABELS[hit.panel]}`.toLowerCase().includes(term)))
+      .filter((hit) => terms.every((term) => `${hit.label} ${hit.element.dataset.settingSearch ?? ""} ${PANEL_LABELS[hit.panel]}`.toLowerCase().includes(term)))
       .sort((a, b) => Number(!a.label.toLowerCase().startsWith(terms[0]!)) - Number(!b.label.toLowerCase().startsWith(terms[0]!)))
       .slice(0, MAX_HITS);
   }

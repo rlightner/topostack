@@ -17,11 +17,11 @@ function flatContourPaths(ir: GeometryIRV1, config: ProjectConfigV1, indexContou
     .join("");
 }
 
-function flatMarkingPaths(ir: GeometryIRV1): string {
+function flatMarkingPaths(ir: GeometryIRV1, editableText: boolean): string {
   // Score paths in layered projects (notably water) become ordinary engraved
   // lines in a flat project; the output deliberately has one operation only.
   const markings = flatArtworkMarkings(ir.layers);
-  return markingGroups("ENGRAVE", ir.lineStyle, ARTWORK_CATEGORIES, markings, markingClearances(markings));
+  return markingGroups("ENGRAVE", ir.lineStyle, ARTWORK_CATEGORIES, markings, markingClearances(markings), editableText);
 }
 
 function engravingWaterPatternPaths(ir: GeometryIRV1, config: ProjectConfigV1, clearance?: MarkerClearance): string {
@@ -38,12 +38,12 @@ function engravingBorder(config: ProjectConfigV1): string {
 }
 
 /** One physical-size, engrave-only artwork with no cut or score operations. */
-export function engravingToSvg(ir: GeometryIRV1, config: ProjectConfigV1): string {
+export function engravingToSvg(ir: GeometryIRV1, config: ProjectConfigV1, editableText = false): string {
   const clearance = markerClearance(ir.layers);
   const minor = flatContourPaths(ir, config, false, clearance);
   const index = flatContourPaths(ir, config, true, clearance);
   const style = ir.lineStyle;
-  const body = `<g id="ENGRAVE" data-operation="ENGRAVE" fill="none" stroke="${ENGRAVE}" stroke-linecap="round" stroke-linejoin="round">${engravingWaterPatternPaths(ir, config, clearance)}<g id="ENGRAVE-contours-minor" stroke-width="${format(style.contourMm)}">${minor}</g><g id="ENGRAVE-contours-index" stroke-width="${format(style.indexContourMm)}">${index}</g><g id="ENGRAVE-map-details" stroke-width="${format(style.annotationMm)}">${flatMarkingPaths(ir)}</g><g id="ENGRAVE-border" stroke-width="${format(style.borderMm)}">${engravingBorder(config)}</g></g>`;
+  const body = `<g id="ENGRAVE" data-operation="ENGRAVE" fill="none" stroke="${ENGRAVE}" stroke-linecap="round" stroke-linejoin="round">${engravingWaterPatternPaths(ir, config, clearance)}<g id="ENGRAVE-contours-minor" stroke-width="${format(style.contourMm)}">${minor}</g><g id="ENGRAVE-contours-index" stroke-width="${format(style.indexContourMm)}">${index}</g><g id="ENGRAVE-map-details" stroke-width="${format(style.annotationMm)}">${flatMarkingPaths(ir, editableText)}</g><g id="ENGRAVE-border" stroke-width="${format(style.borderMm)}">${engravingBorder(config)}</g></g>`;
   // The whole plate is one design unit, so it is one part (Atomm's grouping spec): it moves as one in Studio.
   const part = `<g id="engraving" data-name="${escapeXml(ir.projectName)} engraving">${body}</g>`;
   return svgDocument(config.widthMm, config.heightMm, part, `${ir.projectName} — flat topographic engraving`);

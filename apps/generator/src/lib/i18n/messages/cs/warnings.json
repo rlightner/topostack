@@ -20,6 +20,7 @@
   "airspaceTerraced": "{names, list, series}{more, plural, =0 {} one { a # další} few { a # další} many { a # dalšího} other { a # dalších}}: dolní hranice {count, plural, one {je udána} few {jsou udány} many {je udána} other {jsou udány}} nad zemí, proto se staví jako stupně nad terénem.",
   "airspaceTooComplex": "Plný vzdušný prostor by vyžadoval {sheets, number, ::group-off} akrylátových desek, což překračuje limit {limit} desek. Použijte celé řezy nebo police, silnější akrylát nebo nižší omezení horní hranice a znovu vygenerujte.",
   "annotationOmitted": "{item, select, northArrow {Severka byla vynechána} scaleBar {Grafické měřítko bylo vynecháno} other {Název byl vynechán}}, protože se nevejde na materiál. Zvětšete velikost výstupu nebo zmenšete anotaci.",
+  "mapTextOmitted": "„{label}“ byl vynechán. Posuňte ho ke středu nebo zmenšete výšku písma.",
   "assemblyIdsOmitted": "Montážní označení byla vynechána {count, plural, one {na # dílu} few {na # dílech} many {na # dílu} other {na # dílech}} ({pieces, list, series}), protože žádná poloha nezůstala skrytá pod vrstvou nad ním.",
   "aviationDataPartial": "Byl dosažen limit leteckých prvků, takže některé vzdušné prostory, letiště, navigační zařízení nebo překážky mohou chybět. Zmenšete oblast mapy nebo vypněte některé letecké detaily.",
   "aviationDataUnavailable": "Letecká data FAA nejsou dostupná. Projekt nelze exportovat, dokud se data neobnoví nebo se letecké detaily nevypnou.",

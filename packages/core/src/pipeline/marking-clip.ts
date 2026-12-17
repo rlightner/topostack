@@ -55,9 +55,7 @@ function markingClipper(polygons: Polygon2D[], side: MarkingSide, options: Marki
     if (!reaches(bounds)) return inside ? [] : [mark];
     // A box with no boundary in it lies entirely on one side. Testing the
     // vertices alone misses an enclosed opening or an edge crossing a glyph.
-    if ((mark.filled || mark.label) && !somePreparedEdge(prepared, bounds, (a, b) =>
-      Math.min(a.x, b.x) <= bounds.maxX && Math.max(a.x, b.x) >= bounds.minX &&
-      Math.min(a.y, b.y) <= bounds.maxY && Math.max(a.y, b.y) >= bounds.minY)) return keeps(first) ? [mark] : [];
+    if ((mark.filled || mark.label) && !boundaryReaches(prepared, bounds)) return keeps(first) ? [mark] : [];
     let frame: PreparedPolygons | undefined;
     const clipLine = (points: Point2D[]) => inside ? clipPolyline(points, prepared) : clipPolyline(points, frame ??= surroundingFrame(bounds), prepared);
     if (mark.label) {
@@ -72,6 +70,18 @@ function markingClipper(polygons: Polygon2D[], side: MarkingSide, options: Marki
     if (mark.filled) return clippedFill(mark);
     return parted(mark, clipLine(mark.points), true);
   };
+}
+
+function boundaryReaches(prepared: PreparedPolygons, bounds: Bounds2D): boolean {
+  return somePreparedEdge(prepared, bounds, (a, b) =>
+    Math.min(a.x, b.x) <= bounds.maxX && Math.max(a.x, b.x) >= bounds.minX &&
+    Math.min(a.y, b.y) <= bounds.maxY && Math.max(a.y, b.y) >= bounds.minY);
+}
+
+/** A marking box entirely on the requested side can retain its original glyphs. */
+export function wholeMarkingOnSide(mark: OperationPath, prepared: PreparedPolygons, side: MarkingSide): boolean {
+  const origin = mark.points[0];
+  return Boolean(origin && pointInPreparedPolygons(origin, prepared) === (side === "inside") && !boundaryReaches(prepared, markBounds(mark)));
 }
 
 /** Flatten contour labels onto the engraving plate beneath the title, graphics and marker backings. */

@@ -20,6 +20,7 @@
   "airspaceTerraced": "{names, list, series}{more, plural, =0 {} other { dan # lainnya}} {count, plural, other {memiliki}} batas bawah yang diukur dari permukaan tanah, dibangun sebagai undakan di atas medan.",
   "airspaceTooComplex": "Ruang udara padat akan memerlukan {sheets, number, ::group-off} lembar akrilik, melebihi batas {limit} lembar. Gunakan irisan penuh atau undakan, akrilik lebih tebal, atau batas atas maksimum yang lebih rendah, lalu buat ulang.",
   "annotationOmitted": "{item, select, northArrow {Panah utara} scaleBar {Skala batang} other {Judul}} dihilangkan karena tidak muat pada bahan. Perbesar ukuran keluaran atau perkecil ukuran anotasi.",
+  "mapTextOmitted": "“{label}” dilewati. Geser ke tengah atau kurangi tinggi huruf.",
   "assemblyIdsOmitted": "ID perakitan dihilangkan dari {count, plural, other {# bagian}} ({pieces, list, series}) karena tidak ada posisi yang tetap tersembunyi di bawah lapisan di atasnya.",
   "aviationDataPartial": "Batas fitur penerbangan tercapai, jadi sebagian ruang udara, bandara, alat bantu navigasi, atau penghalang mungkin hilang. Persempit area peta atau matikan beberapa detail penerbangan.",
   "aviationDataUnavailable": "Data penerbangan FAA tidak tersedia. Proyek ini tidak dapat diekspor sampai data pulih atau detail penerbangan dimatikan.",

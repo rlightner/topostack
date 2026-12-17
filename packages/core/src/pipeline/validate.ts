@@ -195,6 +195,12 @@ export function validateProject(config: ProjectConfigV1): void {
   if (config.northArrowSizeMm < NORTH_ARROW_MIN_SIZE_MM || config.northArrowSizeMm > northArrowMaximum) throw new Error(`North arrow size must be between ${NORTH_ARROW_MIN_SIZE_MM} and ${northArrowMaximum} mm.`);
   if (Math.abs(config.northArrowPlacement.offset.x) > 1 || Math.abs(config.northArrowPlacement.offset.y) > 1) throw new Error("North arrow offsets must be between -100% and 100%.");
   if (config.plaque !== undefined) validatePlaque(config.plaque);
+  for (const item of config.placedText ?? []) {
+    if (item.font !== undefined && !isTextFont(item.font)) throw new Error("Map text font is invalid.");
+    if (!Number.isFinite(item.sizeMm) || item.sizeMm < 2 || item.sizeMm > 30) throw new Error("Map text size must be between 2 and 30 mm.");
+    if (!Number.isFinite(item.rotationDeg) || item.rotationDeg < 0 || item.rotationDeg >= 360) throw new Error("Map text rotation is invalid.");
+    validatePlacement(item.placement, "Map text");
+  }
   if (config.scaleBarPlacement !== undefined) validatePlacement(config.scaleBarPlacement, "Scale bar");
   if (!config.waterDepthOverrides || typeof config.waterDepthOverrides !== "object") throw new Error("Water depth overrides are required.");
   for (const [lake, depth] of Object.entries(config.waterDepthOverrides)) {

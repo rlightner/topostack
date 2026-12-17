@@ -126,6 +126,8 @@ function attributionText(ir: GeometryIRV1): string {
 
 /** Optional inputs the core cannot fetch itself. */
 export interface PackageOptions {
+  /** Preserve intact outline labels in the directly downloaded design SVG. */
+  editableText?: boolean;
   /** Local chart records to embed in the importable project alongside its references. */
   charts?: readonly { id: string }[];
   /** A selected machine file can be produced without loading backup records. */
@@ -382,16 +384,37 @@ function airspaceFiles(generated: GeometryIRV1, config: ProjectConfigV1, base: s
   };
 }
 
+function masterLayout(unlabelled: GeometryIRV1, config: ProjectConfigV1, sheetPlan?: SheetNestPlanV1) {
+  const nested = sheetPlan ? nestedLayout(unlabelled, resolveSheetNestSettings(config), sheetPlan, config) : undefined;
+  const ir = nested?.ir ?? unlabelled;
+  const panels: FabricationPanel[] = nested ? nested.sheets.map((sheet) => sheet.panel) : fabricationPanels(ir);
+  const bodiesFor = (editableText = false) => nested
+    ? nested.sheets.map((sheet) => nestedSheetBodies(ir, sheet, editableText))
+    : panels.map((panel) => panelBodies(ir, panel, editableText));
+  return { ir, panels, nested, bodiesFor };
+}
+
+/** Render the same artwork as the master file, without building a machine package. */
+export function renderEditableSvg(generated: GeometryIRV1, config: ProjectConfigV1, sheetPlan?: SheetNestPlanV1): { filename: string; svg: string } {
+  const artwork = { ...generated, projectId: config.id, projectName: config.name };
+  const reason = exportBlockReason(artwork, config);
+  if (reason) throw new Error(reason);
+  const base = safeName(config.name);
+  if (config.outputMode === "engraving") {
+    return { filename: `${base}-engraving-editable.svg`, svg: engravingToSvg(artwork, config, true) };
+  }
+  const { ir, panels, bodiesFor } = masterLayout(artwork, config, sheetPlan);
+  return { filename: `${base}-master-editable.svg`, svg: masterToSvg(ir, panels, bodiesFor(true)) };
+}
+
 export function buildFabricationPackage(generated: GeometryIRV1, config: ProjectConfigV1, options: PackageOptions = {}): FabricationPackageV1 {
   const unlabelled = { ...generated, projectId: config.id, projectName: config.name };
   if (config.outputMode !== "stack") throw new Error("Choose layered relief before exporting fabrication files.");
   const reason = exportBlockReason(unlabelled, config);
   if (reason) throw new Error(reason);
   const base = safeName(config.name);
-  const nested = options.sheetPlan ? nestedLayout(unlabelled, resolveSheetNestSettings(config), options.sheetPlan, config) : undefined;
-  const ir = nested?.ir ?? unlabelled;
-  const panels: FabricationPanel[] = nested ? nested.sheets.map((sheet) => sheet.panel) : fabricationPanels(ir);
-  const bodies = nested ? nested.sheets.map((sheet) => nestedSheetBodies(ir, sheet)) : panels.map((panel) => panelBodies(ir, panel));
+  const { ir, panels, nested, bodiesFor } = masterLayout(unlabelled, config, options.sheetPlan);
+  const bodies = bodiesFor();
   const panelFiles = panels.map((panel, index) => {
     const layers = panel.layerIndexes.map((layerIndex) => ir.layers[layerIndex]?.id.replace("layer-", "")).filter(Boolean).join("-");
     const cell = panel.cellName ? `-${panel.cellName.toLowerCase()}` : "";
@@ -416,7 +439,8 @@ export function buildFabricationPackage(generated: GeometryIRV1, config: Project
   panelFiles.forEach(({ panel, file }) => panel.layerIndexes.forEach((layerIndex) => {
     filenamesByLayer.set(layerIndex, [...(filenamesByLayer.get(layerIndex) ?? []), file.filename]);
   }));
-  const master: ExportFile = { filename: `${base}-master.svg`, blob: new Blob([masterToSvg(ir, panels, bodies)], { type: "image/svg+xml" }) };
+  const masterBodies = options.editableText ? bodiesFor(true) : bodies;
+  const master: ExportFile = { filename: `${base}-master.svg`, blob: new Blob([masterToSvg(ir, panels, masterBodies)], { type: "image/svg+xml" }) };
   const acrylic = acrylicFiles(unlabelled, config, base, options.acrylicSheetPlan);
   const airspace = airspaceFiles(unlabelled, config, base);
   const manifest = {
@@ -577,7 +601,7 @@ export function buildEngravingPackage(generated: GeometryIRV1, config: ProjectCo
   const reason = exportBlockReason(ir, config);
   if (reason) throw new Error(reason);
   const base = safeName(config.name);
-  const master: ExportFile = { filename: `${base}-engraving.svg`, blob: new Blob([engravingToSvg(ir, config)], { type: "image/svg+xml" }) };
+  const master: ExportFile = { filename: `${base}-engraving.svg`, blob: new Blob([engravingToSvg(ir, config, options.editableText)], { type: "image/svg+xml" }) };
   const attribution = attributionText(ir);
   const manifest = {
     schemaVersion: 1,

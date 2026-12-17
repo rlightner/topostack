@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Compass, Minus, Mountain, Move, Type } from "@lucide/svelte";
   import { Field } from "@loidolt/theme-svelte";
-  import { DEFAULT_PROJECT, displayLength, fontEntry, isBitmapFont, NORTH_ARROW_MIN_SIZE_MM, PLAQUE_MAX_LINE_LENGTH, PLAQUE_MAX_LINES, PLAQUE_MAX_SIZE_MM, PLAQUE_MIN_SIZE_MM, plaqueFont, unsupportedLabelCharacters } from "@topostack/core";
+  import { DEFAULT_PROJECT, MAX_PLACED_TEXT, displayLength, fontEntry, isBitmapFont, NORTH_ARROW_MIN_SIZE_MM, PLAQUE_MAX_LINE_LENGTH, PLAQUE_MAX_LINES, PLAQUE_MAX_SIZE_MM, PLAQUE_MIN_SIZE_MM, plaqueFont, unsupportedLabelCharacters } from "@topostack/core";
   import NumberField from "$lib/studio/StudioNumberField.svelte";
   import FontPicker from "$lib/studio/panels/FontPicker.svelte";
   import LineWidthField from "$lib/studio/panels/LineWidthField.svelte";
@@ -12,9 +12,12 @@
   import { t, type MessageKey } from "$lib/i18n/i18n.svelte";
   import { clampPlaqueSize, DEFAULT_PLAQUE_PLACEMENT, plaqueSettings, plaqueText, plaqueWithFont } from "$lib/studio/project-edits";
 
+  import { textPlaceableId } from "$lib/studio/placement/placeables";
+
   /** The text the laser writes and the marks placed on the map: font, elevation labels, north arrow, scale bar and title. */
   const studio = getStudio();
   const plaque = $derived(studio.project.plaque);
+  const textLimitReached = $derived((studio.project.placedText?.length ?? 0) >= MAX_PLACED_TEXT);
   const titleFont = $derived(plaqueFont(studio.project));
   const unsupportedTitleCharacters = $derived.by(() => {
     // A typeface reports missing letters once it has loaded, which a new preview follows.
@@ -26,9 +29,16 @@
 
 <PanelFrame id="labels" title={t("labels.title")} class="labels-panel">
   <div class="detail-group">
-    <p class="subgroup-heading">{t("labels.text")}</p>
+    <p class="subgroup-heading">{t("labels.mapText")}</p>
+    <button type="button" class="placement-start" data-setting-search={t("labels.mapText")} aria-label={t("labels.addMapText")} disabled={textLimitReached} onclick={(event) => studio.addText(event.currentTarget)}><Type size={14} />{t("labels.addMapText")}</button>
+    {#if textLimitReached}<small>{t("labels.mapTextLimit", { count: MAX_PLACED_TEXT })}</small>{/if}
+    {#each studio.project.placedText ?? [] as item (item.id)}
+      <button type="button" class="placement-start" onclick={() => startPlacement(textPlaceableId(item.id))}><Move size={14} />{item.text.trim() || t("labels.mapText")}</button>
+    {/each}
+  </div>
+  <div class="detail-group">
     <FontPicker label={t("labels.engravingFont")} value={studio.project.textStyle.font} onSelect={(font) => font && void updateFabrication({ textStyle: { ...studio.project.textStyle, font } })} />
-    <div class="range-field">
+    <div class="range-field label-text-size">
       <span class="range-field__label"><b>{t("labels.textSize")}</b></span>
       <div class="range-field__row">
         <input aria-label={t("labels.textSizeSlider")} type="range" min={displayLength(2, studio.project.units)} max={displayLength(10, studio.project.units)} step={studio.project.units === "imperial" ? 0.005 : 0.1} value={displayLength(studio.project.textStyle.sizeMm, studio.project.units)} oninput={(event) => void updateFabrication({ textStyle: { ...studio.project.textStyle, sizeMm: storedLength(event.currentTarget.valueAsNumber) } })} />
@@ -111,7 +121,6 @@
             <small id="plaque-text-hint">{t("labels.titleTextHint", { lines: PLAQUE_MAX_LINES, length: PLAQUE_MAX_LINE_LENGTH, letterCase: isBitmapFont(titleFont) ? "capitals" : "typed", font: fontEntry(titleFont).name })}</small>
             {#if unsupportedTitleCharacters.length}<small class="plaque-warning" role="status">{t("labels.unsupportedCharacters", { font: fontEntry(titleFont).name, characters: unsupportedTitleCharacters.join(" ") })}</small>{/if}
             <Field label={t("labels.letterHeight")} class="field-row">{#snippet children({ id })}<span class="number-input"><NumberField {id} label={t("labels.titleSize")} value={shownTextSize(plaque.sizeMm)} min={displayLength(PLAQUE_MIN_SIZE_MM, studio.project.units)} max={displayLength(PLAQUE_MAX_SIZE_MM, studio.project.units)} step={studio.project.units === "imperial" ? 0.01 : 0.5} onValueChange={(value) => { const sizeMm = clampPlaqueSize(storedLength(value)); if (sizeMm !== plaque.sizeMm) void updateFabrication({ plaque: plaqueSettings(studio.project, { sizeMm }) }); }} /><em>{studio.shownLengthUnit}</em></span>{/snippet}</Field>
-            <p class="subgroup-heading">{t("labels.titleFont")}</p>
             <FontPicker label={t("labels.titleFont")} value={plaque.font} inherited={{ label: t("labels.sameAsLabels"), font: studio.project.textStyle.font }} onSelect={(font) => void updateFabrication({ plaque: plaqueWithFont(studio.project, font) })} />
             <div class="subgroup-heading subgroup-heading--action">
               <p>{t("labels.placement")}</p>

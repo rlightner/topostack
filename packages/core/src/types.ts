@@ -13,7 +13,8 @@ export type UnitSystem = "metric" | "imperial";
  * never change meaning.
  */
 export const TEXT_FONTS = ["technical", "rounded", "stencil", "hershey-sans", "hershey-serif", "hershey-script", "relief", "jost", "oswald", "lora", "roboto-slab"] as const;
-export type TextFont = typeof TEXT_FONTS[number];
+export type LocalFontId = `local:${string}`;
+export type TextFont = typeof TEXT_FONTS[number] | LocalFontId;
 /** Rail lines ride with roads (kind "road") but have their own toggle, symbols and stroke group. */
 export type TransportationClass = "major-road" | "local-road" | "trail" | "rail" | "covered-rail";
 
@@ -245,6 +246,18 @@ export const PLAQUE_MAX_LINE_LENGTH = 40;
 export const PLAQUE_MIN_SIZE_MM = 3;
 export const PLAQUE_MAX_SIZE_MM = 30;
 export const DEFAULT_PLAQUE_SIZE_MM = 6;
+
+export const MAX_PLACED_TEXT = 30;
+export const MAX_PLACED_TEXT_LENGTH = 120;
+
+export interface PlacedTextV1 {
+  id: string;
+  text: string;
+  font?: TextFont;
+  sizeMm: number;
+  rotationDeg: number;
+  placement: NorthArrowPlacementV1;
+}
 
 export interface TextStyleV1 {
   font: TextFont;
@@ -559,6 +572,7 @@ export interface ProjectConfigV1 {
   showElevationLabels: boolean;
   elevationLabelPosition: Point2D;
   textStyle: TextStyleV1;
+  placedText?: PlacedTextV1[];
   showNorthArrow: boolean;
   northArrowStyle: NorthArrowStyle;
   northArrowSizeMm: number;

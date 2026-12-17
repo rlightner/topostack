@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { generateGeometry } from "../../pipeline/generate.js";
 import { parsePathPoints, pointInRing, realSource } from "../../test-support/sources.js";
+import { registerFixtureFonts } from "../../test-support/fonts.js";
 import { DEFAULT_PROJECT, type GeometryIRV1, type ProjectConfigV1, type SheetNestPlanV1 } from "../../types.js";
-import { buildFabricationPackage } from "../packages.js";
+import { buildFabricationPackage, renderEditableSvg } from "../packages.js";
 import { placementMatrix, suffixIds } from "./apply.js";
 import { nestableParts, polygonLabel } from "./parts.js";
 import { planSheets } from "./plan-sheets.js";
@@ -139,8 +140,23 @@ describe("nested fabrication package", { timeout: 30_000 }, () => {
     const { config, ir, plan } = await nestedProject();
     expect(() => buildFabricationPackage(ir, { ...config, sheetNesting: { ...sheetNesting, spacingMm: 4 } }, { sheetPlan: plan })).toThrow(/out of date/);
     expect(() => buildFabricationPackage(ir, config, { sheetPlan: { ...plan, sheets: plan.sheets.slice(1) } })).toThrow(/not valid/);
+    expect(() => renderEditableSvg(ir, { ...config, sheetNesting: { ...sheetNesting, spacingMm: 4 } }, plan)).toThrow(/out of date/);
     // The time budget is effort, not layout: changing it keeps the plan.
     expect(() => buildFabricationPackage(ir, { ...config, sheetNesting: { ...sheetNesting, timeBudgetS: 60 } }, { sheetPlan: plan })).not.toThrow();
+  });
+
+  it("keeps the packed part transforms in the editable master SVG", async () => {
+    registerFixtureFonts();
+    const { config, ir, plan } = await nestedProject({
+      plaque: { enabled: true, text: "HO", sizeMm: 6, font: "jost", placement: { anchor: "top-left", offset: { x: 0, y: 0 } } },
+    });
+    const { svg } = renderEditableSvg(ir, config, plan);
+    const machine = await buildFabricationPackage(ir, config, { sheetPlan: plan }).master.blob.text();
+    const transforms = (source: string) => [...source.matchAll(/transform="[^"]*\bmatrix\([^"]+"/g)].map(([matrix]) => matrix);
+    expect(transforms(svg).length).toBeGreaterThan(0);
+    expect(transforms(svg)).toEqual(transforms(machine));
+    expect(svg).toMatch(/<text id="plaque-line-1--p\d+[^"]*"[^>]*>HO<\/text>/);
+    expect(machine).not.toContain("<text");
   });
 
   it("maps every piece in the guide exactly where its sheet SVG cuts it", async () => {

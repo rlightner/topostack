@@ -16,6 +16,8 @@ export default defineConfig({
   // Keep Vite and the post-build header policy on the same explicit environment.
   define: { "import.meta.env.VITE_SITE_ENV": JSON.stringify(siteEnvironment) },
   server: { port: webPort, strictPort: true },
+  // Keep the OpenType parser out of the geometry worker until a project uses a local font.
+  worker: { format: "es" },
   build: {
     target: "es2022",
     sourcemap: false,

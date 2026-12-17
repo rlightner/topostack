@@ -1,5 +1,5 @@
 import { nonZeroPolygons } from "../primitives/offset.js";
-import { TEXT_FONTS, type Point2D, type Polygon2D, type TextFont } from "../types.js";
+import { TEXT_FONTS, type LocalFontId, type Point2D, type Polygon2D, type TextFont } from "../types.js";
 
 export type FontKind = "bitmap" | "single-line" | "outline";
 
@@ -30,16 +30,24 @@ export const FONT_CATALOG: readonly FontCatalogEntry[] = [
   { id: "roboto-slab", name: "Roboto Slab", kind: "outline", credit: "Google, Apache License 2.0" },
 ];
 
+const LOCAL_FONT_ID = /^local:[a-f0-9]{64}:(?:[A-Za-z0-9_.!~*'()-]|%[0-9A-F]{2}){1,320}$/;
+
+export function isLocalFont(value: unknown): value is LocalFontId {
+  if (typeof value !== "string" || !LOCAL_FONT_ID.test(value)) return false;
+  try { return Boolean(decodeURIComponent(value.slice(71)).trim()); } catch { return false; }
+}
+
 export function fontEntry(font: TextFont): FontCatalogEntry {
+  if (isLocalFont(font)) return { id: font, name: decodeURIComponent(font.slice(71)), kind: "outline", credit: "" };
   return FONT_CATALOG.find((entry) => entry.id === font)!;
 }
 
 export function isTextFont(value: unknown): value is TextFont {
-  return typeof value === "string" && (TEXT_FONTS as readonly string[]).includes(value);
+  return typeof value === "string" && ((TEXT_FONTS as readonly string[]).includes(value) || isLocalFont(value));
 }
 
 export function isBitmapFont(font: TextFont): font is "technical" | "rounded" | "stencil" {
-  return fontEntry(font).kind === "bitmap";
+  return font === "technical" || font === "rounded" || font === "stencil";
 }
 
 /**
@@ -98,9 +106,20 @@ export interface GlyphShape {
   fills: Polygon2D[];
 }
 
+interface OutlineFace {
+  family: string;
+  weight?: number;
+  italic?: boolean;
+}
+
+type FontMetrics = Pick<FontGlyphsV1, "id" | "kind" | "capHeight" | "descender" | "unitsPerEm">;
+
 export interface LoadedFont {
-  data: FontGlyphsV1;
+  data: FontMetrics;
+  face?: OutlineFace;
+  hasGlyph(character: string): boolean;
   glyph(character: string): GlyphShape;
+  kern(first: string, second: string): number;
 }
 
 /**
@@ -112,21 +131,34 @@ export interface LoadedFont {
 const registry = new Map<TextFont, LoadedFont>();
 
 export function registerFont(data: FontGlyphsV1): void {
+  registerFontSource(data, (character) => data.glyphs[character], (first, second) => data.kerning[first + second] ?? 0,
+    data.kind === "outline" ? { family: fontEntry(data.id).name } : undefined);
+}
+
+/** Register an imported face and decode each outline only when the project uses it. */
+export function registerFontSource(
+  data: FontMetrics,
+  glyphData: (character: string) => [number, string] | undefined,
+  kern: LoadedFont["kern"],
+  face?: OutlineFace,
+): void {
   const cache = new Map<string, GlyphShape>();
   // Curves flatten to about 1/700 em: under 0.01 mm on a 6 mm title.
   const tolerance = data.unitsPerEm / 700;
   registry.set(data.id, {
     data,
+    face,
+    kern,
+    hasGlyph: (character) => glyphData(character) !== undefined,
     glyph(character) {
-      const known = data.glyphs[character] ? character : "?";
-      let shape = cache.get(known);
+      let shape = cache.get(character);
       if (!shape) {
-        const [advance, path] = data.glyphs[known]!;
+        const [advance, path] = glyphData(character) ?? glyphData("?") ?? [data.unitsPerEm / 2, ""];
         const { open, closed } = flattenPath(path, tolerance);
         shape = data.kind === "outline"
           ? { advance, strokes: [], fills: nonZeroPolygons(closed) }
           : { advance, strokes: [...open, ...closed], fills: [] };
-        cache.set(known, shape);
+        cache.set(character, shape);
       }
       return shape;
     },
@@ -154,17 +186,19 @@ export function projectFonts(config: {
   plaque?: { font?: TextFont };
   showLakeDepthLabels?: boolean;
   lakeDepthLabelFont?: TextFont;
-}): TextFont[] {
+  placedText?: readonly { font?: TextFont }[];
+}, includeInactive = false): TextFont[] {
   const fonts = new Set([config.textStyle.font, config.plaque?.font ?? config.textStyle.font]);
-  if (config.showLakeDepthLabels && config.lakeDepthLabelFont) fonts.add(config.lakeDepthLabelFont);
+  if ((includeInactive || config.showLakeDepthLabels) && config.lakeDepthLabelFont) fonts.add(config.lakeDepthLabelFont);
+  for (const item of config.placedText ?? []) if (item.font) fonts.add(item.font);
   return [...fonts];
 }
 
 /** Characters in `text` that `font` cannot draw; they would engrave as "?". */
 export function missingGlyphs(text: string, font: TextFont): string[] {
-  const glyphs = registry.get(font)?.data.glyphs;
-  if (!glyphs) return [];
-  return [...new Set([...text].filter((character) => character !== "\n" && character !== "\r" && !glyphs[character]))];
+  const loaded = registry.get(font);
+  if (!loaded) return [];
+  return [...new Set([...text].filter((character) => character !== "\n" && character !== "\r" && !loaded.hasGlyph(character)))];
 }
 
 /**

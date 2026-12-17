@@ -1,9 +1,14 @@
 import type { AsyncZippable } from "fflate";
 import { zipBlob } from "./zip-blob";
-import { projectSettingsBlob, type FabricationPackageV1, type ProjectConfigV1 } from "@topostack/core";
+import { projectSettingsBlob, type ExportFile, type FabricationPackageV1, type ProjectFontAttachment, type ProjectConfigV1 } from "@topostack/core";
 import type { UserChartBathymetryV1 } from "@topostack/data-contracts/chart-bathymetry";
 
-export type DownloadOption = "all" | "master" | "panels" | "engravings" | "paint" | "acrylic" | "airspace" | "assembly" | "lightburn" | "lightburn-pages" | "xtool" | "project";
+export interface DownloadSettings {
+  editableSvg?: ExportFile;
+  includeFonts?: boolean;
+}
+
+export type DownloadOption = "all" | "master" | "editable" | "panels" | "engravings" | "paint" | "acrylic" | "airspace" | "assembly" | "lightburn" | "lightburn-pages" | "xtool" | "project";
 
 export interface PreparedDownload {
   blob: Blob;
@@ -54,11 +59,11 @@ export function startBrowserDownload(download: PreparedDownload): void {
  * Traced depth charts travel with the file: they live only in the browser that
  * made them, so a project without them would open with plain survey depths.
  */
-export function prepareProjectSettings(project: ProjectConfigV1, charts: readonly UserChartBathymetryV1[] = []): PreparedDownload {
+export function prepareProjectSettings(project: ProjectConfigV1, charts: readonly UserChartBathymetryV1[] = [], fonts: readonly ProjectFontAttachment[] = []): PreparedDownload {
   const base = project.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "topostack";
   return {
     filename: `${base}-project.json`,
-    blob: projectSettingsBlob(project, charts),
+    blob: projectSettingsBlob(project, charts, fonts),
     fileCount: 1,
   };
 }
@@ -74,7 +79,7 @@ const ENGRAVING_FILE = new RegExp(`${PANEL_NAME}-engrave\\.svg$`);
 // A paint stencil is the panel filename plus its region kind.
 const PAINT_FILE = new RegExp(`${PANEL_NAME}-paint-[a-z-]+\\.svg$`);
 
-export async function prepareSelectedDownload(output: FabricationPackageV1, option: Exclude<DownloadOption, "project">): Promise<PreparedDownload> {
+export async function prepareSelectedDownload(output: FabricationPackageV1, option: Exclude<DownloadOption, "project" | "editable">): Promise<PreparedDownload> {
   if (option === "lightburn-pages" || option === "xtool") {
     const { preparePanelProject } = await import("./panel-project");
     return preparePanelProject(output, option);

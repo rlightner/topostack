@@ -11,6 +11,8 @@ export async function readProjectFile(file: File): Promise<{ project: ProjectCon
   const envelope = parsed && typeof parsed === "object" ? parsed as Record<string, unknown> : undefined;
   const charts = envelope && Array.isArray(envelope.charts) ? envelope.charts : [];
   const project = parseProject(envelope && "project" in envelope ? envelope.project : parsed);
+  const fonts = envelope && Array.isArray(envelope.fonts) ? envelope.fonts : [];
+  if (fonts.length) await (await import("$lib/domain/local-fonts")).restoreProjectFonts(fonts, project);
   const saved = charts.length ? await (await import("$lib/storage/user-charts")).saveProjectCharts(charts, project) : { saved: 0, skipped: 0 };
   return { project, savedCharts: saved.saved };
 }

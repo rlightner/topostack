@@ -118,23 +118,23 @@ function pieceId(layer: LayerIR, polygonIndex: number): string {
   return layer.pieces.find((piece) => piece.polygonIndex === polygonIndex)?.id ?? `${layer.id}-piece-${polygonIndex + 1}`;
 }
 
-function markingBodies(groupId: string, style: LineStyleV1, markings: LayerIR["markings"], clearance: ReturnType<typeof markingClearances>): Pick<Record<Operation, string>, "engrave" | "assembly" | "score"> {
+function markingBodies(groupId: string, style: LineStyleV1, markings: LayerIR["markings"], clearance: ReturnType<typeof markingClearances>, editableText: boolean): Pick<Record<Operation, string>, "engrave" | "assembly" | "score"> {
   const engraved = markings.filter(mark => mark.operation === "engrave");
   return {
-    engrave: markingGroups(`${groupId}-ENGRAVE`, style, ARTWORK_CATEGORIES, engraved, clearance),
+    engrave: markingGroups(`${groupId}-ENGRAVE`, style, ARTWORK_CATEGORIES, engraved, clearance, editableText),
     assembly: markingGroups(`${groupId}-ENGRAVE`, style, ASSEMBLY_CATEGORIES, engraved, clearance),
-    score: markingGroups(`${groupId}-SCORE`, style, ARTWORK_CATEGORIES, markings.filter(mark => mark.operation === "score"), clearance),
+    score: markingGroups(`${groupId}-SCORE`, style, ARTWORK_CATEGORIES, markings.filter(mark => mark.operation === "score"), clearance, editableText),
   };
 }
 
 /** A layer's parts: one per cut piece (all, or those in `included`), each with the markings on it. */
-function layerParts(ir: GeometryIRV1, layer: LayerIR, included?: Set<number>, omittedHoles = new Map<number, Set<number>>()): PartBody[] {
+function layerParts(ir: GeometryIRV1, layer: LayerIR, included?: Set<number>, omittedHoles = new Map<number, Set<number>>(), editableText = false): PartBody[] {
   const markings = panelMarkings(layer, included);
   const clearance = markingClearances(markings);
   const pieces = layer.polygons.map((_, index) => index).filter((index) => !included || included.has(index));
   if (!pieces.length) {
     // A layer with nothing to cut still engraves: its markings form one design unit.
-    const bodies = markingBodies(layer.id, ir.lineStyle, markings, clearance);
+    const bodies = markingBodies(layer.id, ir.lineStyle, markings, clearance, editableText);
     return Object.values(bodies).some(Boolean) ? [{ id: layer.id, name: layer.id, attributes: ` data-layer="${escapeXml(layer.id)}"`, bodies }] : [];
   }
   const owners = markingOwners(layer, markings, pieces);
@@ -145,18 +145,18 @@ function layerParts(ir: GeometryIRV1, layer: LayerIR, included?: Set<number>, om
       id: partId,
       name: id,
       attributes: ` data-layer="${escapeXml(layer.id)}" data-piece="${escapeXml(id)}"`,
-      bodies: { ...markingBodies(partId, ir.lineStyle, owners.get(polygonIndex) ?? [], clearance), cut: layerCutPaths(layer, ir.laserKerfMm, omittedHoles, new Set([polygonIndex])) },
+      bodies: { ...markingBodies(partId, ir.lineStyle, owners.get(polygonIndex) ?? [], clearance, editableText), cut: layerCutPaths(layer, ir.laserKerfMm, omittedHoles, new Set([polygonIndex])) },
     };
   });
 }
 
-export function panelBodies(ir: GeometryIRV1, panel: FabricationPanel): PanelBodies {
+export function panelBodies(ir: GeometryIRV1, panel: FabricationPanel, editableText = false): PanelBodies {
   return panel.layerIndexes.flatMap((index) => {
     const layer = ir.layers[index];
     if (!layer) return [];
     const included = panel.included?.get(layer.index);
     if (panel.included && !included?.size) return [];
-    const parts = layerParts(ir, layer, included, omittedNestHoles(ir.fabricationNests, layer.index));
+    const parts = layerParts(ir, layer, included, omittedNestHoles(ir.fabricationNests, layer.index), editableText);
     return panel.cellName ? parts.map((part) => ({ ...part, attributes: `${part.attributes ?? ""} data-cell="${escapeXml(panel.cellName!)}"` })) : parts;
   });
 }
@@ -259,7 +259,7 @@ export function masterToSvg(ir: GeometryIRV1, panels = fabricationPanels(ir), bo
     return bodies[index]!.map((part) => {
       const group = partGroup(part, OPERATIONS, ir.lineStyle, offset);
       // One marking can be clipped onto several panels, retaining its source id on each.
-      return panel.included ? group.replace(/<path id="([^"]+)"/g, (_, id: string) => `<path id="${id}--panel${index + 1}"`) : group;
+      return panel.included ? group.replace(/<(path|text) id="([^"]+)"/g, (_, tag: string, id: string) => `<${tag} id="${id}--panel${index + 1}"`) : group;
     }).join("");
   }).join("");
   return svgDocument(width, height, body, `${ir.projectName} — master layout`, -width / 2, -height / 2);

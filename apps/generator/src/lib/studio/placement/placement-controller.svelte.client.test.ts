@@ -38,7 +38,7 @@ describe("PlacementController", () => {
   it("closes without an edit when Done has no draft", () => {
     const { host, controller, destroy } = setup();
     controller.start("north");
-    controller.commit();
+    void controller.commit();
     expect(controller.phase).toBe("closing");
     vi.advanceTimersByTime(220);
     expect(controller.session).toBeUndefined();
@@ -50,7 +50,7 @@ describe("PlacementController", () => {
     const { host, controller, destroy } = setup();
     controller.start("north");
     controller.session = { ...controller.session!, draft: { northArrowSizeMm: 30 } };
-    controller.commit();
+    void controller.commit();
     expect(controller.phase).toBe("settling");
     expect(host.updateFabrication).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(0);
@@ -76,7 +76,7 @@ describe("PlacementController", () => {
   it("clears its timers on dispose", () => {
     const { controller, destroy } = setup();
     controller.start("north");
-    controller.commit();
+    void controller.commit();
     controller.dispose();
     vi.advanceTimersByTime(1_000);
     expect(controller.session).toEqual({ selected: "north", draft: {} });

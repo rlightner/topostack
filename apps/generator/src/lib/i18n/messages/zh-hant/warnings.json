@@ -20,6 +20,7 @@
   "airspaceTerraced": "{names, list, series}{more, plural, =0 {} other {及另外 # 個}}{count, plural, other {空域}}的下限以離地高度提供，以地形上方的階層建構。",
   "airspaceTooComplex": "實心空域需要 {sheets, number, ::group-off} 張壓克力板，超出 {limit} 張的上限。請使用整片或階層形式、較厚的壓克力或較低的上限封頂，然後重新生成。",
   "annotationOmitted": "{item, select, northArrow {指北針} scaleBar {比例尺條} other {標題}}因超出材料範圍而被省略。請加大輸出尺寸或縮小註記尺寸。",
+  "mapTextOmitted": "已省略「{label}」。請將它往中心移動或縮小字高。",
   "assemblyIdsOmitted": "{count, plural, other {# 個零件}}（{pieces, list, series}）省略了組裝編號，因為沒有能被上層遮住的位置。",
   "aviationDataPartial": "已達航空圖徵上限，部分空域、機場、導航臺或障礙物可能缺漏。請縮小地圖範圍或關閉部分航空細節。",
   "aviationDataUnavailable": "FAA 航空資料無法使用。在資料恢復或關閉航空細節之前，無法匯出此專案。",

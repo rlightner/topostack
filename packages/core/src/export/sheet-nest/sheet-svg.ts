@@ -41,8 +41,8 @@ function placed(ir: GeometryIRV1, nested: NestedPart, index: number, parts: Pane
 }
 
 /** A sheet's parts: every placed piece as its own group in sheet coordinates. */
-export function nestedSheetBodies(ir: GeometryIRV1, sheet: NestedSheet): PanelBodies {
-  return sheet.parts.flatMap((nested, index) => placed(ir, nested, index, panelBodies(partView(ir, nested), nested.panel)));
+export function nestedSheetBodies(ir: GeometryIRV1, sheet: NestedSheet, editableText = false): PanelBodies {
+  return sheet.parts.flatMap((nested, index) => placed(ir, nested, index, panelBodies(partView(ir, nested), nested.panel, editableText)));
 }
 
 /** A paper stencil registered to a stock sheet; undefined when no part on it keeps paper. */

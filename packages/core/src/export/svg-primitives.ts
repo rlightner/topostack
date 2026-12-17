@@ -1,12 +1,13 @@
 import { formatNumber as format } from "../primitives/format.js";
 import { dashPolyline } from "../primitives/dash.js";
 import { clipPolyline, preparePolygons, type PreparedPolygons } from "../primitives/geometry2d.js";
+import { fontEntry, loadedFont } from "../annotate/font-data.js";
 import { labelSvgPaths, roundText } from "../annotate/labels.js";
 import { offsetClosedRing } from "../primitives/offset.js";
 import { aviationStroke } from "../pipeline/aviation.js";
 import { landStroke } from "../pipeline/lands.js";
 import { golfStroke } from "../pipeline/golf.js";
-import { coveredRailWidthMm, DEFAULT_BUILDING_WIDTH_MM, GOLF_KINDS, GOLF_TEXTURES, LAND_CLASSES, type GolfLineKind, type AviationClass, type LandClass, type LayerIR, type OperationPath, type LineStyleV1, type Point2D } from "../types.js";
+import { coveredRailWidthMm, DEFAULT_BUILDING_WIDTH_MM, GOLF_KINDS, GOLF_TEXTURES, LAND_CLASSES, DEFAULT_TEXT_STYLE, type GolfLineKind, type AviationClass, type LandClass, type LayerIR, type OperationPath, type LineStyleV1, type Point2D } from "../types.js";
 
 
 export const CUT = "#FE0002";
@@ -141,7 +142,26 @@ export function clearLineData(data: string, clearance?: MarkerClearance): string
   }).join(" ");
 }
 
-function markingPath(mark: OperationPath, cleared: ReadonlyMap<OperationPath, OperationPath[]>, dash?: number[], assembly = false): string {
+/** Render one intact outline label as native text at the same origin and baseline as its paths. */
+function editableLabel(mark: OperationPath, fill: string): string | undefined {
+  const { font, sizeMm } = mark.textStyle ?? DEFAULT_TEXT_STYLE;
+  if (!mark.label || !mark.points[0] || fontEntry(font).kind !== "outline" || mark.id.startsWith("alignment-")) return undefined;
+  const { data, face } = loadedFont(font);
+  if (!face) return undefined;
+  const { x, y } = mark.points[0];
+  const rotation = mark.labelRotationRad ?? 0;
+  const family = face.family.replace(/["\\]/g, (character) => `\\${character}`);
+  const content = [...mark.label].map((character) => {
+    const code = character.codePointAt(0)!;
+    if (code === 9 || code === 10 || code === 13) return character;
+    if (code < 32 || (code >= 0xd800 && code <= 0xdfff) || code === 0xfffe || code === 0xffff) return "\uFFFD";
+    return character;
+  }).join("");
+  const transform = rotation ? ` transform="rotate(${format(rotation * 180 / Math.PI)} ${format(x)} ${format(y)})"` : "";
+  return `<text id="${escapeXml(mark.id)}" x="${format(x)}" y="${format(y + sizeMm)}"${transform} font-family="${escapeXml(`"${family}"`)}" font-size="${format(sizeMm * data.unitsPerEm / data.capHeight)}" font-weight="${face.weight ?? 400}" font-style="${face.italic ? "italic" : "normal"}" fill="${fill}" stroke="none" xml:space="preserve">${escapeXml(content)}</text>`;
+}
+
+function markingPath(mark: OperationPath, cleared: ReadonlyMap<OperationPath, OperationPath[]>, dash?: number[], assembly = false, editableText = false): string {
   if (mark.knockout) return "";
   const color = assembly ? ASSEMBLY : mark.operation === "score" ? SCORE : ENGRAVE;
   const fillColor = assembly ? ASSEMBLY : ENGRAVE_FILL;
@@ -149,6 +169,8 @@ function markingPath(mark: OperationPath, cleared: ReadonlyMap<OperationPath, Op
   if (!fragments.length) return "";
   const first = fragments[0]!;
   if (first.label && first.points[0]) {
+    const text = editableText && !assembly ? editableLabel(first, fillColor) : undefined;
+    if (text) return text;
     const { stroke: strokeData, fill } = labelSvgPaths(first.label, first.points[0], 0, 0, first.labelRotationRad, first.textStyle);
     if (fill) return `<path id="${escapeXml(mark.id)}" d="${fill}" fill="${fillColor}" stroke="none" fill-rule="evenodd"/>`;
     return `<path id="${escapeXml(mark.id)}" d="${strokeData}" fill="none" stroke="${color}"${roundText(first.textStyle) ? ' stroke-linecap="round" stroke-linejoin="round"' : ""}/>`;
@@ -166,12 +188,12 @@ function markingPath(mark: OperationPath, cleared: ReadonlyMap<OperationPath, Op
   return data ? `<path id="${escapeXml(mark.id)}" d="${data}" ${paint}${attributes}/>` : "";
 }
 
-export function markingGroups(prefix: string, style: LineStyleV1, categories: readonly EngravingCategory[], markings: OperationPath[], clearance: ReadonlyMap<OperationPath, OperationPath[]>): string {
+export function markingGroups(prefix: string, style: LineStyleV1, categories: readonly EngravingCategory[], markings: OperationPath[], clearance: ReadonlyMap<OperationPath, OperationPath[]>, editableText = false): string {
   return categories.map((category) => {
     const members = markings.filter(mark => engravingCategory(mark) === category);
     if (!members.length) return "";
     const { widthMm, dash, cap, roundJoin } = categoryStroke(category, style);
-    const paths = members.map(mark => markingPath(mark, clearance, dash, category === "assembly-labels")).join("");
+    const paths = members.map(mark => markingPath(mark, clearance, dash, category === "assembly-labels", editableText)).join("");
     return paths ? `<g id="${prefix}-${category}" stroke-width="${format(widthMm)}"${cap ? ` stroke-linecap="${cap}"` : ""}${roundJoin ? ' stroke-linejoin="round"' : ""}>${paths}</g>` : "";
   }).join("");
 }

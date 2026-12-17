@@ -6,7 +6,7 @@
   import { ensureFonts } from "$lib/domain/fonts";
   import PlacementLayer from "./PlacementLayer.svelte";
   import StackTopView from "./StackTopView.svelte";
-  import { placementContext, type PlacementSession } from "./placeables";
+  import { draftProject, placementContext, type PlacementSession } from "./placeables";
 
   /**
    * Placement mode over the preview. With `backdrop` "3d" the studio's own 3D
@@ -14,7 +14,7 @@
    * not rebuilt; "flat" draws the top-down composite here, over the view it
    * came from, which stays mounted so fading in and out never shows a gap.
    */
-  let { backdrop, phase, geometry, project, cropShape, session, marginMm, hiddenPrefixes, onChange, onDone, onCancel }: {
+  let { backdrop, phase, geometry, project, cropShape, session, marginMm, hiddenPrefixes, onChange, onDone, onCancel, onToolbarSpace }: {
     backdrop: "3d" | "flat";
     phase: PlacementPhase;
     geometry: GeometryIRV1;
@@ -26,11 +26,12 @@
     onChange: (session: PlacementSession) => void;
     onDone: () => void;
     onCancel: () => void;
+    onToolbarSpace?: (pixels: number) => void;
   } = $props();
 
   const context = $derived(placementContext(geometry));
 
-  const fonts = $derived(projectFonts(project));
+  const fonts = $derived(projectFonts(draftProject(project, session)));
   const fontKey = $derived(fonts.join("|"));
   let loadedKey = $state<string>();
   let fontError = $state("");
@@ -60,7 +61,7 @@
 <div class="placement-stage" class:placement-stage--flat={backdrop === "flat"} class:placement-stage--shown={shown && phase !== "closing"} data-placement-backdrop={backdrop} data-placement-phase={phase}>
   {#if backdrop === "flat"}<StackTopView {geometry} outputMode={project.outputMode} {cropShape} {marginMm} hiddenPrefixes={[""]} bare />{/if}
   {#if fontsReady}
-  <PlacementLayer {geometry} {hiddenPrefixes} {project} {context} {session} widthMm={geometry.widthMm} heightMm={geometry.heightMm} {marginMm} interactive={phase === "editing"} {onChange} {onDone} {onCancel} />
+  <PlacementLayer {geometry} {hiddenPrefixes} {project} {context} {session} widthMm={geometry.widthMm} heightMm={geometry.heightMm} {marginMm} interactive={phase === "editing"} {onChange} {onDone} {onCancel} {onToolbarSpace} />
   {:else}
     <div class="placement-toolbar" role="status">
       <span>{fontError || t("preview.loadingEngravingFont")}</span>

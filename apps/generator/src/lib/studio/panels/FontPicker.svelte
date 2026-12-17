@@ -5,11 +5,13 @@
   // one row that opens a grouped list over the sidebar. Built like HeaderMenu:
   // the theme's Select is a native <select> that cannot draw samples, and its
   // bits-ui popover is kept out of the studio's startup bundle.
-  import { tick } from "svelte";
+  import { onMount, tick } from "svelte";
   const isEmbedded = getEmbedded();
   import { ChevronDown } from "@lucide/svelte";
-  import { fontEntry, labelDimensions, labelPathData, type TextFont } from "@topostack/core";
+  import { fontEntry, isFontLoaded, isLocalFont, labelDimensions, labelSvgPaths, labelPathData, type TextFont, type LocalFontId } from "@topostack/core";
+  import { ensureFonts } from "$lib/domain/fonts";
   import { FONT_SAMPLES } from "$lib/studio/font-samples";
+  import InstalledFontPicker from "./InstalledFontPicker.svelte";
   import { FONT_GROUPS } from "$lib/studio/options";
   import { t, type MessageKey } from "$lib/i18n/i18n.svelte";
 
@@ -24,13 +26,56 @@
   } = $props();
 
   const id = $props.id();
+  let localFonts = $state<LocalFontId[]>([]);
+  let fontInput: HTMLInputElement;
+  let fontError = $state("");
+  let importing = $state(false);
+  let selectionRevision = 0;
+
+  onMount(() => {
+    let dispose: (() => void) | undefined;
+    let mounted = true;
+    void import("$lib/domain/local-fonts").then(({ watchLocalFonts }) => {
+      if (mounted) dispose = watchLocalFonts((fonts) => { localFonts = fonts; });
+    });
+    return () => { mounted = false; dispose?.(); };
+  });
+
+  async function importFont(file: File | undefined) {
+    if (!file) return;
+    const revision = ++selectionRevision;
+    importing = true;
+    fontError = "";
+    try {
+      const { importLocalFont } = await import("$lib/domain/local-fonts");
+      const font = await importLocalFont(file);
+      if (revision === selectionRevision) useImportedFont(font);
+    } catch (error) {
+      fontError = error instanceof Error ? error.message : t("labels.importFontFailed");
+    } finally {
+      importing = false;
+      fontInput.value = "";
+    }
+  }
+
+  function useImportedFont(font: LocalFontId) {
+    selectionRevision++;
+    if (!localFonts.includes(font)) localFonts = [...localFonts, font];
+    fontError = "";
+    onSelect(font);
+  }
+
+  const importedChoices = $derived([...new Set([...localFonts, ...[value, inherited?.font].filter(isLocalFont)])]
+    .map((font) => ({ key: font, font, shown: font, name: fontEntry(font).name })));
   const INHERITED = "inherited";
   type Choice = { key: string; font: TextFont | undefined; name: string; shown: TextFont };
   const choices = $derived<Choice[]>([
     ...(inherited ? [{ key: INHERITED, font: undefined, name: inherited.label, shown: inherited.font }] : []),
     ...FONT_GROUPS.flatMap((group) => group.fonts.map((entry) => ({ key: entry.id, font: entry.id, name: entry.name, shown: entry.id }))),
+    ...importedChoices,
   ]);
   const selected = $derived(choices.find((choice) => choice.font === value) ?? choices[0]!);
+  const missing = $derived(isLocalFont(selected.shown) && !localFonts.includes(selected.shown));
   const selectedKind = $derived(FONT_GROUPS.find((group) => group.kind === fontEntry(selected.shown).kind)?.kind);
   const selectedHint = $derived(selectedKind ? t(`labels.fontGroupHint.${selectedKind}` as MessageKey) : "");
 
@@ -58,9 +103,16 @@
     if (restoreFocus) button?.focus();
   }
 
-  function choose(choice: Choice) {
+  async function choose(choice: Choice) {
+    const revision = ++selectionRevision;
     close(true);
-    if (choice.font !== value) onSelect(choice.font);
+    fontError = "";
+    try {
+      if (choice.font && !isFontLoaded(choice.font)) await ensureFonts([choice.font]);
+      if (revision === selectionRevision && (choice.font !== value || isLocalFont(choice.font))) onSelect(choice.font);
+    } catch (error) {
+      fontError = error instanceof Error ? error.message : t("labels.loadFontFailed");
+    }
   }
 
   function scrollActive() {
@@ -111,10 +163,18 @@
 
 {#snippet sample(font: TextFont)}
   {@const kind = fontEntry(font).kind}
-  {#if kind === "bitmap"}
+  {#if isLocalFont(font)}
+    {#if isFontLoaded(font)}
+      {@const style = { font, sizeMm: 3.1 }}
+      {@const width = Math.max(1, labelDimensions("Aa 123", style).width)}
+      <svg width="64" height="20" viewBox={`-1 -1 ${width + 2} 6`} aria-hidden="true"><path d={labelSvgPaths("Aa 123", { x: 0, y: 0 }, 0, 0, 0, style).fill} fill="currentColor" fill-rule="evenodd" /></svg>
+    {:else}
+      <span aria-hidden="true">Aa 123</span>
+    {/if}
+  {:else if kind === "bitmap"}
     <svg width="64" height="20" fill="none" stroke="currentColor" viewBox="-8.5 -2.1 17 4.2" preserveAspectRatio="xMinYMid meet" aria-hidden="true"><path stroke-width="0.18" stroke-linecap={font === "rounded" ? "round" : "butt"} stroke-linejoin={font === "rounded" ? "round" : "miter"} d={bitmapSample(font)} /></svg>
   {:else}
-    {@const typeface = FONT_SAMPLES[font]!}
+    {@const typeface = FONT_SAMPLES[font as keyof typeof FONT_SAMPLES]!}
     <!-- Samples are cap height 20 from the cap line, so leave room for descenders below. -->
     <!-- Filled typefaces fill their sample like the letters they engrave. -->
     <svg width="64" height="20" fill={kind === "outline" ? "currentColor" : "none"} stroke={kind === "outline" ? "none" : "currentColor"} viewBox="-2 -7 {typeface.width + 4} 34" preserveAspectRatio="xMinYMid meet" aria-hidden="true"><path d={typeface.d} stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
@@ -129,26 +189,44 @@
   </div>
 {/snippet}
 
+{#snippet fontHeading(embedded: boolean)}
+  <div class="font-picker__heading">
+    {#if embedded}<label for={`${id}-native`}>{label}</label>{:else}<span>{label}</span>{/if}
+    <InstalledFontPicker showSources {importing} onUse={useImportedFont} onChooseFile={() => fontInput.click()} />
+  </div>
+  <input type="file" accept=".ttf,.otf" hidden bind:this={fontInput} onchange={(event) => void importFont(event.currentTarget.files?.[0])} />
+{/snippet}
+
+{#snippet fontHint()}
+  <small id={`${id}-hint`} class="font-picker__hint">{selectedHint}</small>
+  {#if missing || fontError}
+    <small class="font-picker__notice" role="status">{fontError || t("labels.restoreFontHint", { font: fontEntry(selected.shown).name })}</small>
+  {/if}
+{/snippet}
+
 <svelte:window onpointerdown={(event) => { if (open && !root?.contains(event.target as Node)) close(false); }} />
 
 {#if isEmbedded()}
 <div class="font-picker atomm-font-picker">
-  <div class="field-row"><label for={`${id}-native`}>{label}</label>
-    <select id={`${id}-native`} aria-describedby={`${id}-hint`} value={selected.key} onchange={(event) => onSelect(choices.find(choice => choice.key === event.currentTarget.value)!.font)}>
+  {@render fontHeading(true)}
+  <div class="field-row">
+    <select id={`${id}-native`} aria-describedby={`${id}-hint`} value={selected.key} onchange={(event) => void choose(choices.find(choice => choice.key === event.currentTarget.value)!)}>
       {#if inherited}<option value={INHERITED}>{inherited.label}</option>{/if}
       {#each FONT_GROUPS as group (group.kind)}<optgroup label={t(`labels.fontGroup.${group.kind}` as MessageKey)}>{#each group.fonts as entry (entry.id)}<option value={entry.id} data-font>{entry.name}</option>{/each}</optgroup>{/each}
+      {#if importedChoices.length}<optgroup label={t("labels.importedFonts")}>{#each importedChoices as choice (choice.key)}<option value={choice.key}>{choice.name}</option>{/each}</optgroup>{/if}
     </select>
   </div>
-  <small id={`${id}-hint`}>{selectedHint}</small>
+  {@render fontHint()}
 </div>
 {:else}
 <div class="font-picker" bind:this={root}>
+  {@render fontHeading(false)}
   <button bind:this={button} type="button" class="font-picker__trigger" role="combobox" aria-label={label} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? `${id}-list` : undefined} aria-describedby={`${id}-hint`} onclick={() => (open ? close(false) : void show())} onkeydown={onTriggerKey}>
     {@render sample(selected.shown)}
-    <span>{selected.name}{#if selected.font === undefined}<small> · {fontEntry(selected.shown).name}</small>{/if}</span>
+    <span class="font-picker__name">{selected.name}{#if selected.font === undefined}<small> · {fontEntry(selected.shown).name}</small>{/if}</span>
     <ChevronDown size={16} aria-hidden="true" class={open ? "kicker-chevron kicker-chevron--open" : "kicker-chevron"} />
   </button>
-  <small id={`${id}-hint`}>{selectedHint}</small>
+  {@render fontHint()}
   {#if open}
     <div bind:this={list} id={`${id}-list`} class="ldt-menu font-picker__list" role="listbox" tabindex="-1" aria-label={label} aria-activedescendant={optionId(choices[active]!.key)} onkeydown={onListKey}>
       {#if inherited}{@render option(choices[0]!, 0)}{/if}
@@ -161,6 +239,14 @@
           {/each}
         </div>
       {/each}
+      {#if importedChoices.length}
+        <div class="font-picker__group" role="group" aria-label={t("labels.importedFonts")}>
+          <p class="subgroup-heading">{t("labels.importedFonts")}</p>
+          {#each importedChoices as choice (choice.key)}
+            {@render option(choice, choices.indexOf(choice))}
+          {/each}
+        </div>
+      {/if}
     </div>
   {/if}
 </div>

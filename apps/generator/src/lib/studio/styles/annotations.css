@@ -82,13 +82,24 @@
 .font-picker {
   position: relative;
   display: grid;
-  gap: 4px;
+  gap: 0;
+  min-width: 0;
+}
+
+.font-picker__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--loidolt-text);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .font-picker__trigger,
 .font-option {
   display: grid;
-  grid-template-columns: 64px 1fr auto;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   padding: 6px 8px;
@@ -98,6 +109,7 @@
 }
 
 .font-picker__trigger {
+  min-height: 38px;
   border: 1px solid var(--loidolt-border);
   background: var(--loidolt-surface);
   color: var(--loidolt-text);
@@ -106,6 +118,28 @@
 .font-picker small {
   color: var(--loidolt-text-muted);
   font: var(--panel-font-caption) var(--loidolt-font-utility);
+}
+
+.font-picker__name { overflow-wrap: anywhere; }
+
+.font-picker .font-picker__hint,
+.font-picker .font-picker__notice {
+  margin: 5px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  font-family: inherit;
+  overflow-wrap: anywhere;
+}
+
+.font-picker .font-picker__notice { color: var(--loidolt-warning); }
+.atomm-font-picker select { width: 100%; }
+
+.label-text-size { margin-block-start: 4px; }
+.label-text-size .range-field__label {
+  font: inherit;
+  font-size: 13px;
+  text-transform: none;
+  letter-spacing: normal;
 }
 
 .font-picker__list {

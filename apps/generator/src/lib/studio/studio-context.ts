@@ -111,6 +111,7 @@ export interface StudioContext {
   placeGraphic(graphicId: string): void;
   /** Opens placement mode for graphics: on the first placed one, or placing the first uploaded one. */
   placeGraphics(): void;
+  addText(trigger?: HTMLElement): void;
   commitPlacement(): void;
   cancelPlacement(): void;
 

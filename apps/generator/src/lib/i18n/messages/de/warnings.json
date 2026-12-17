@@ -20,6 +20,7 @@
   "airspaceTerraced": "{names, list, series}{more, plural, =0 {} other { und # weitere}} {count, plural, one {hat eine Untergrenze über Grund und wird} other {haben eine Untergrenze über Grund und werden}} als Stufen über dem Gelände gebaut.",
   "airspaceTooComplex": "Massiver Luftraum würde {sheets, number, ::group-off} Acrylplatten erfordern, mehr als das Limit von {limit} Platten. Verwende ganze Scheiben oder Stufen, dickeres Acryl oder eine niedrigere Höhenbegrenzung und erzeuge dann neu.",
   "annotationOmitted": "{item, select, northArrow {Der Nordpfeil wurde} scaleBar {Die Maßstabsleiste wurde} other {Der Titel wurde}} weggelassen, weil er nicht auf das Material passt. Vergrößere die Ausgabe oder verkleinere das Element.",
+  "mapTextOmitted": "„{label}“ wurde ausgelassen. Verschiebe die Beschriftung zur Mitte oder verringere die Buchstabenhöhe.",
   "assemblyIdsOmitted": "Montagenummern wurden bei {count, plural, one {# Teil} other {# Teilen}} ({pieces, list, series}) weggelassen, weil keine Position unter der darüberliegenden Schicht verdeckt blieb.",
   "aviationDataPartial": "Das Limit für Luftfahrtelemente wurde erreicht, daher fehlen eventuell einige Lufträume, Flughäfen, Navigationshilfen oder Hindernisse. Verkleinere den Kartenausschnitt oder schalte einige Luftfahrtdetails aus.",
   "aviationDataUnavailable": "FAA-Luftfahrtdaten sind nicht verfügbar. Dieses Projekt kann erst exportiert werden, wenn die Daten wieder verfügbar oder die Luftfahrtdetails ausgeschaltet sind.",

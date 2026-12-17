@@ -29,6 +29,13 @@
   width: max-content;
 }
 
+.preview-add-text { flex: none; white-space: nowrap; }
+
+@container terrain-preview (max-width: 560px) {
+  .app-shell .preview-add-text { padding-inline: 6px; }
+  .preview-add-text svg { display: none; }
+}
+
 .preview-readout {
   display: flex;
   flex-wrap: wrap;

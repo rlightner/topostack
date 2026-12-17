@@ -44,6 +44,7 @@ Local helpers; nothing in CI depends on them.
 | `capture-social-cards.mjs` | Draw the 1200×630 sharing cards for guides, hubs and lake regions into `apps/generator/static/images/cards/` from pictures already in the repository and the lake directory (`node scripts/dev/capture-social-cards.mjs [name ...]`; Playwright Chromium only, no dev server); see [seo-operations.md](../docs/seo-operations.md). Card layout: `lib/social-card.mjs` | manual |
 | `render-lake-previews.mjs` | Render the top-down depth map for lake pages (`--sample`, `--slugs a,b` or `--all`) from the map API's terrain and survey data into `.topostack/lake-previews/` with a review page; resumable, uploads nothing (needs `cwebp`); see [seo-operations.md](../docs/seo-operations.md) | manual |
 | `dev.mjs` | Start the generator and the map-api Worker together, picking free ports | `npm run dev` |
+| `copy-worktree-env.mjs` | Copy Git-ignored `.env` and `.env.*` files to the same paths in a new worktree, preserving existing files | Import the setup action from `t3.json` in T3 Code's project actions, or run `node scripts/dev/copy-worktree-env.mjs <source checkout> <new worktree>` after `git worktree add` |
 
 ## Data builders (Python) (`data-build/`)
 
